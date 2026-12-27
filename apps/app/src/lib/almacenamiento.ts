@@ -46,6 +46,6 @@ export const CLAVES = {
   carta: 'tabi.carta',
   restaurante: 'tabi.restaurante',
   carrito: 'tabi.carrito',
-  pedidos: 'tabi.pedidos',
+  ventas: 'tabi.ventas',
   sesion: 'tabi.sesion'
 } as const;

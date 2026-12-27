@@ -1,6 +1,6 @@
 // Datos de ejemplo. Se usan solo la primera vez: después manda lo que haya en el almacén.
 // Precios en centavos. Cuando exista backend, esto se reemplaza por la respuesta del API.
-import type { Pedido, Producto, Restaurante, Seccion, LineaPedido, EstadoPedido } from '../tipos';
+import type { Producto, Restaurante, Seccion, LineaVenta, Venta } from '../tipos';
 
 export const restauranteSemilla: Restaurante = {
   id: 'rest-001',
@@ -58,10 +58,10 @@ function aleatorio(semilla: number) {
   };
 }
 
-export function pedidosSemilla(dias = 14): Pedido[] {
+export function ventasSemilla(dias = 14): Venta[] {
   const rnd = aleatorio(2024);
-  const estados: EstadoPedido[] = ['recibido', 'preparando', 'entregado', 'entregado', 'entregado'];
-  const pedidos: Pedido[] = [];
+  const elegir = <T,>(lista: T[]) => lista[Math.floor(rnd() * lista.length)];
+  const ventas: Venta[] = [];
   const hoy = new Date();
 
   for (let d = dias - 1; d >= 0; d--) {
@@ -71,23 +71,27 @@ export function pedidosSemilla(dias = 14): Pedido[] {
       fecha.setDate(hoy.getDate() - d);
       fecha.setHours(8 + Math.floor(rnd() * 13), Math.floor(rnd() * 60), 0, 0);
 
-      const lineas: LineaPedido[] = [];
-      const items = 1 + Math.floor(rnd() * 3);
-      for (let j = 0; j < items; j++) {
-        const producto = productosSemilla[Math.floor(rnd() * productosSemilla.length)];
-        const cant = 1 + Math.floor(rnd() * 2);
-        lineas.push({ productoId: producto.id, nombre: producto.nombre, seccionId: producto.seccionId, precio: producto.precio, cantidad: cant });
-      }
-      const total = lineas.reduce((suma, l) => suma + l.precio * l.cantidad, 0);
-      pedidos.push({
-        id: `PD-${String(pedidos.length + 1).padStart(4, '0')}`,
+      const lineas: LineaVenta[] = Array.from({ length: 1 + Math.floor(rnd() * 3) }, () => {
+        const producto = elegir(productosSemilla);
+        const unidades = 1 + Math.floor(rnd() * 2);
+        return { seccionId: producto.seccionId, nombre: producto.nombre, unidades, total: producto.precio * unidades };
+      });
+      const total = lineas.reduce((suma, l) => suma + l.total, 0);
+      const numero = String(ventas.length + 1).padStart(4, '0');
+      const domicilio = rnd() < 0.3;
+      ventas.push({
+        id: numero,
         fecha: fecha.toISOString(),
-        cliente: ['Ana', 'Luis', 'Carolina', 'Jorge', 'María', 'Andrés'][Math.floor(rnd() * 6)],
-        estado: estados[Math.floor(rnd() * estados.length)],
-        lineas,
-        total
+        origen: domicilio ? 'domicilio' : 'mesa',
+        titulo: domicilio
+          ? `PD-${numero} · ${elegir(['Ana', 'Luis', 'Carolina', 'Jorge', 'María', 'Andrés'])}`
+          : `Mesa ${1 + Math.floor(rnd() * 12)} #${numero}`,
+        total,
+        propina: domicilio ? 0 : Math.round(total / 10),
+        metodos: [elegir(['Efectivo', 'Tarjeta', 'Transferencia'])],
+        lineas
       });
     }
   }
-  return pedidos;
+  return ventas;
 }

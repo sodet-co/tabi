@@ -43,19 +43,30 @@ export type LineaPedido = {
   cantidad: number;
 };
 
-export type EstadoPedido = 'recibido' | 'preparando' | 'entregado';
-// Pedido de domicilio: llega desde el link de Instagram y termina en WhatsApp.
-export type Pedido = {
-  id: string;
-  fecha: string;
+// Lo que manda la carta al pedir un domicilio. El total lo calcula la base.
+export type PedidoNuevo = {
   cliente: string;
-  nota?: string;
-  estado: EstadoPedido;
+  telefono: string;
+  direccion: string;
+  nota: string;
   lineas: LineaPedido[];
-  total: number;
 };
 
-export type PedidoNuevo = Pick<Pedido, 'cliente' | 'nota' | 'lineas' | 'total'>;
+// Una cuenta cobrada, de una mesa o de un domicilio. Es la única fuente de los reportes.
+export type Venta = {
+  id: string;
+  fecha: string;
+  origen: 'mesa' | 'domicilio';
+  // "Mesa 4 #0012 · b" o "PD-0012 · Ana".
+  titulo: string;
+  // Sin la propina, que no es venta.
+  total: number;
+  propina: number;
+  metodos: string[];
+  lineas: LineaVenta[];
+};
+// unidades puede ser una fracción: un plato dividido entre tres cuentas suma 1/3 en cada una.
+export type LineaVenta = { seccionId: string; nombre: string; unidades: number; total: number };
 
 // Una fuente atiende a varios restaurantes: cada uno se pide por su slug (el de la URL).
 export type FuenteDatos = {
@@ -64,7 +75,7 @@ export type FuenteDatos = {
   restaurante(slug: string): DatosRestaurante;
 };
 
-// Todo lo de un solo restaurante: su ficha, su carta y sus pedidos.
+// Todo lo de un solo restaurante: su ficha, su carta y sus ventas.
 export type DatosRestaurante = {
   obtenerRestaurante(): Promise<Restaurante>;
   guardarRestaurante(datos: Partial<Restaurante>): Promise<Restaurante>;
@@ -78,9 +89,9 @@ export type DatosRestaurante = {
   guardarProducto(producto: Partial<Producto>): Promise<Partial<Producto>>;
   eliminarProducto(id: string): Promise<void>;
 
-  obtenerPedidos(): Promise<Pedido[]>;
-  crearPedido(pedido: PedidoNuevo): Promise<Pedido>;
-  cambiarEstadoPedido(id: string, estado: EstadoPedido): Promise<void>;
+  // Ventas cobradas desde una fecha (incluida) hasta otra (sin incluirla), la más nueva primero.
+  obtenerVentas(desde: Date, hasta: Date): Promise<Venta[]>;
+  crearPedido(pedido: PedidoNuevo): Promise<{ codigo: string; total: number }>;
 
   reiniciarDatos(): Promise<void>;
 };

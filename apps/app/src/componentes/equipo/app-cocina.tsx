@@ -1,12 +1,12 @@
 'use client';
 
-// Pantalla de cocina: una tarjeta por comanda (cada vez que un mesero marcha productos), la
-// más vieja primero. Tocar un plato lo avanza (por preparar → preparando → listo) y tocarlo
+// Pantalla de cocina: una tarjeta por comanda (cada vez que un mesero marcha productos o se
+// acepta un domicilio), la más vieja primero. Tocar un plato lo avanza (por preparar → preparando → listo) y tocarlo
 // listo lo devuelve a preparando, por si fue un error. Nada pide PIN: la cocina está en
 // turno. Lo que no pasa por cocina (bebidas…) no aparece aquí.
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { EstadoDispositivo } from '@/lib/equipo/dispositivo';
-import { cambiarEstadoCocina, cargarSala, escucharSala, type Item, type Sala } from '@/lib/equipo/mesero';
+import { cambiarEstadoCocina, cargarSala, escucharSala, lugarDe, type Item, type Sala } from '@/lib/equipo/mesero';
 import { aviso } from '@/componentes/ui/aviso';
 import { sonar } from './sonido';
 import { minutos, minutosDesde, useAhora } from './tiempo';
@@ -17,7 +17,8 @@ type Linea = {
   estado: Item['estado']; partes: number;
 };
 type Comanda = {
-  clave: string; mesa: string; mesero: string; creadoEn: string; ultimoCambio: string;
+  // nota: la que dejó el cliente en todo el domicilio.
+  clave: string; lugar: string; esDomicilio: boolean; nota: string; mesero: string; creadoEn: string; ultimoCambio: string;
   lineas: Linea[]; anuladas: Linea[];
 };
 
@@ -69,7 +70,9 @@ function armarComandas(sala: Sala, ahora: number): Comanda[] {
     if (!lineas.size && !anuladas.size) continue;
     comandas.push({
       clave,
-      mesa: sala.mesas.find((m) => m.id === ocupacion?.mesaId)?.nombre ?? '?',
+      lugar: lugarDe(sala, ocupacion),
+      esDomicilio: Boolean(ocupacion?.pedidoId),
+      nota: sala.pedidos.find((p) => p.id === ocupacion?.pedidoId)?.nota ?? '',
       mesero: sala.equipo.find((p) => p.id === items[0].agregadoPor)?.nombre ?? '',
       creadoEn: items[0].creadoEn,
       ultimoCambio: items.map((i) => i.actualizadoEn).sort().at(-1)!,
@@ -92,12 +95,13 @@ function TarjetaComanda({ comanda, ahora, ocupada, alMover }: {
   const sinTerminar = comanda.lineas.filter((l) => l.estado === 'pendiente' || l.estado === 'preparando');
 
   return (
-    <article className={`comanda ${tono}`} aria-busy={ocupada}>
+    <article className={`comanda ${tono} ${comanda.esDomicilio ? 'comanda--domicilio' : ''}`} aria-busy={ocupada}>
       <header className="comanda__cabecera">
-        <h2>Mesa {comanda.mesa}</h2>
+        <h2>{comanda.lugar}</h2>
         <span className="comanda__reloj">{minutos(comanda.creadoEn, ahora)}</span>
         {comanda.mesero && <span className="comanda__mesero">{comanda.mesero}</span>}
       </header>
+      {comanda.nota && <p className="comanda__nota">{comanda.nota}</p>}
       <ul className="comanda__lineas">
         {comanda.lineas.map((l) => {
           const siguiente = SIGUIENTE[l.estado];
@@ -202,7 +206,7 @@ export function AppCocina({ estado }: { estado: EstadoDispositivo }) {
           ))}
         </div>
       ) : (
-        <p className="cocina__vacio">Cuando un mesero marche productos, aparecen aquí.</p>
+        <p className="cocina__vacio">Cuando un mesero marche productos o acepte un domicilio, aparecen aquí.</p>
       )}
 
       {listas.length > 0 && (
@@ -213,7 +217,7 @@ export function AppCocina({ estado }: { estado: EstadoDispositivo }) {
               const listos = c.lineas.filter((l) => l.estado === 'listo');
               return (
                 <li key={c.clave}>
-                  <span><strong>Mesa {c.mesa}</strong> · {c.lineas.map((l) => `${l.cantidad} ${l.nombre}`).join(', ')}</span>
+                  <span><strong>{c.lugar}</strong> · {c.lineas.map((l) => `${l.cantidad} ${l.nombre}`).join(', ')}</span>
                   <button className="boton boton--fantasma boton--pequeno" disabled={ocupadas.has(c.clave)}
                     onClick={() => mover(c.clave, listos.flatMap((l) => l.ids), 'preparando')}>Deshacer</button>
                 </li>

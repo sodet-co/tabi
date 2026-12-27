@@ -10,7 +10,8 @@ export type EstadoItem = 'pendiente' | 'preparando' | 'listo' | 'entregado' | 'a
 export type Ambiente = { id: string; nombre: string; orden: number };
 export type Mesa = { id: string; ambienteId: string; nombre: string; orden: number };
 export type Ocupacion = {
-  id: string; mesaId: string; consecutivo: number; estado: EstadoOcupacion;
+  // Una mesa o un domicilio, nunca los dos.
+  id: string; mesaId: string | null; pedidoId: string | null; consecutivo: number; estado: EstadoOcupacion;
   codigoAcceso: string; abiertaEn: string; abiertaPor: string | null;
   cerradaEn: string | null; cerradaPor: string | null; vecesReabierta: number;
 };
@@ -29,6 +30,13 @@ export type Producto = { id: string; seccionId: string; nombre: string; precio: 
 
 export type Llamado = { id: string; ocupacionId: string; motivo: 'mesero' | 'cuenta'; creadoEn: string };
 
+// Domicilio: por responder (recibido, con sus líneas) o ya con cuenta abierta.
+export type PedidoSala = {
+  id: string; codigo: string; cliente: string; telefono: string; direccion: string; nota: string;
+  estado: 'recibido' | 'aceptado' | 'en_camino' | 'entregado' | 'rechazado' | 'cancelado';
+  total: number; creadoEn: string; lineas: { nombre: string; cantidad: number }[];
+};
+
 export type MetodoPago = { id: string; nombre: string; efectivo: boolean };
 export type Cobro = {
   id: string; cuentaId: string; subtotal: number; propina: number; total: number; creadoEn: string;
@@ -39,7 +47,7 @@ export type Jornada = { id: string; abiertaEn: string; deOtroDia: boolean };
 
 export type Sala = {
   ambientes: Ambiente[]; mesas: Mesa[]; ocupaciones: Ocupacion[]; cuentas: Cuenta[]; items: Item[];
-  equipo: PersonaEquipo[]; llamados: Llamado[];
+  equipo: PersonaEquipo[]; llamados: Llamado[]; pedidos: PedidoSala[];
   cobros: Cobro[]; metodosPago: MetodoPago[]; propinaSugerida: number; jornada: Jornada | null;
 };
 
@@ -51,16 +59,21 @@ function revisar<T>({ data, error }: { data: T | null; error: { message: string 
   return data as T;
 }
 
-const COLUMNAS_OCUPACION = 'id, mesa_id, consecutivo, estado, codigo_acceso, abierta_en, cerrada_en, cerrada_por, veces_reabierta';
+const COLUMNAS_OCUPACION = 'id, mesa_id, pedido_id, consecutivo, estado, codigo_acceso, abierta_en, cerrada_en, cerrada_por, veces_reabierta';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 const aOcupacion = (o: Record<string, any>): Ocupacion => ({
-  id: o.id, mesaId: o.mesa_id, consecutivo: o.consecutivo, estado: o.estado, codigoAcceso: o.codigo_acceso,
+  id: o.id, mesaId: o.mesa_id, pedidoId: o.pedido_id, consecutivo: o.consecutivo, estado: o.estado, codigoAcceso: o.codigo_acceso,
   abiertaEn: o.abierta_en, abiertaPor: o.abierta_por ?? null, cerradaEn: o.cerrada_en, cerradaPor: o.cerrada_por, vecesReabierta: o.veces_reabierta
 });
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Fila = Record<string, any>;
+
+const aPedido = (p: Fila): PedidoSala => ({
+  id: p.id, codigo: p.codigo, cliente: p.cliente, telefono: p.telefono ?? '', direccion: p.direccion ?? '', nota: p.nota ?? '',
+  estado: p.estado, total: p.total ?? p.total_centavos, creadoEn: p.creado_en, lineas: p.lineas ?? []
+});
 
 // Filas de cuentas y productos → lo que ven las pantallas. aCocina dice si cada producto
 // pasa por cocina (las bebidas, por ejemplo, no).
@@ -118,6 +131,7 @@ export async function cargarSala(restauranteId: string): Promise<Sala> {
       { nombre: extra.config.impuesto_nombre, porcentaje: Number(extra.config.impuesto_porcentaje) }),
     equipo: d.equipo.map((e) => ({ id: e.id, nombre: e.nombre, rol: e.rol, tienePin: e.tiene_pin })),
     llamados: d.llamados.map((l) => ({ id: l.id, ocupacionId: l.ocupacion_id, motivo: l.motivo, creadoEn: l.creado_en })),
+    pedidos: d.pedidos.map(aPedido),
     cobros: d.cobros.map((c): Cobro => ({
       id: c.id, cuentaId: c.cuenta_id, subtotal: c.subtotal, propina: c.propina, total: c.total, creadoEn: c.creado_en,
       pagos: c.pagos ?? []
@@ -128,7 +142,7 @@ export async function cargarSala(restauranteId: string): Promise<Sala> {
   };
 }
 
-// Mesas cerradas desde la medianoche (hora del celular), la más reciente primero.
+// Cuentas cerradas (mesas y domicilios) desde la medianoche (hora del celular), la más reciente primero.
 export async function cargarCerradas(restauranteId: string) {
   const medianoche = new Date();
   medianoche.setHours(0, 0, 0, 0);
@@ -138,7 +152,15 @@ export async function cargarCerradas(restauranteId: string) {
       .gte('cerrada_en', medianoche.toISOString()).order('cerrada_en', { ascending: false }).limit(100),
     'No se pudieron cargar las mesas cerradas'
   ).map(aOcupacion);
-  return { ocupaciones, ...(await cuentasEItems(ocupaciones.map((o) => o.id))) };
+  const pedidoIds = ocupaciones.map((o) => o.pedidoId).filter((id) => id !== null);
+  const [detalle, pedidos] = await Promise.all([
+    cuentasEItems(ocupaciones.map((o) => o.id)),
+    pedidoIds.length
+      ? clienteDispositivo().from('pedidos').select('id, codigo, cliente, telefono, direccion, nota, estado, total_centavos, creado_en').in('id', pedidoIds)
+        .then((r) => revisar(r, 'No se pudieron cargar los domicilios').map(aPedido))
+      : []
+  ]);
+  return { ocupaciones, pedidos, ...detalle };
 }
 
 // La carta es pública: secciones visibles y productos (los agotados se muestran en gris).
@@ -190,7 +212,7 @@ export function escucharSala(restauranteId: string, alCambiar: () => void) {
 
   const filtro = `restaurante_id=eq.${restauranteId}`;
   let canal = db.channel(`sala-${restauranteId}-${++siguienteCanal}`);
-  for (const tabla of ['mesas', 'ocupaciones', 'cuentas', 'cuenta_items', 'equipo', 'llamados']) {
+  for (const tabla of ['mesas', 'ocupaciones', 'cuentas', 'cuenta_items', 'equipo', 'llamados', 'pedidos']) {
     canal = canal
       .on('postgres_changes', { event: 'INSERT', schema: 'public', table: tabla, filter: filtro }, avisar)
       .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: tabla, filter: filtro }, avisar);
@@ -245,7 +267,16 @@ export const pedirCuenta = (ocupacionId: string, pin: string) =>
   accion('pedir_cuenta', { p_ocupacion_id: ocupacionId, p_pin: pin });
 
 export const reabrirMesa = (ocupacionId: string, pin: string) =>
-  accion('reabrir_mesa', { p_ocupacion_id: ocupacionId, p_pin: pin }) as Promise<Respuesta & { mesa_id: string }>;
+  accion('reabrir_mesa', { p_ocupacion_id: ocupacionId, p_pin: pin }) as
+    Promise<Respuesta & { mesa_id: string | null; ocupacion_id: string }>;
+
+// Domicilios. Aceptar crea la cuenta y la manda a cocina; despachar marca que salió. Como
+// marchar, no piden PIN: quedan a nombre de quien está en turno.
+export const aceptarPedido = (pedidoId: string) =>
+  accion('aceptar_pedido', { p_pedido_id: pedidoId }) as Promise<Respuesta & { ocupacion_id: string }>;
+export const rechazarPedido = (pedidoId: string, motivo: string) =>
+  accion('rechazar_pedido', { p_pedido_id: pedidoId, p_motivo: motivo });
+export const despacharPedido = (pedidoId: string) => accion('despachar_pedido', { p_pedido_id: pedidoId });
 
 // Atender un llamado no toca cuentas: no pide PIN.
 export const atenderLlamado = (llamadoId: string) =>
@@ -274,6 +305,12 @@ export const cerrarSinCobrar = (ocupacionId: string, motivo: string, pin: string
 
 export const cerrarMesa = (ocupacionId: string, pin: string) =>
   accion('cerrar_mesa', { p_ocupacion_id: ocupacionId, p_pin: pin });
+
+// Cómo se llama el lugar de una cuenta en todas las pantallas: "Mesa 4" o "Domicilio PD-0012".
+export function lugarDe(datos: { mesas: Mesa[]; pedidos: PedidoSala[] }, o: Pick<Ocupacion, 'mesaId' | 'pedidoId'> | undefined) {
+  if (o?.pedidoId) return `Domicilio ${datos.pedidos.find((p) => p.id === o.pedidoId)?.codigo ?? ''}`.trim();
+  return `Mesa ${datos.mesas.find((m) => m.id === o?.mesaId)?.nombre ?? '?'}`;
+}
 
 /* Cálculos ------------------------------------------------------------------------------ */
 export const vigentes = (items: Item[]) => items.filter((i) => i.estado !== 'anulado');

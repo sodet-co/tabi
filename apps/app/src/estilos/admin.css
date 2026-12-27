@@ -31,6 +31,15 @@
 }
 .nav__selector option { color: var(--carbon-900); }
 
+/* Pestañas de la parte del panel en la que se está */
+.subnav { max-width: var(--ancho-admin); margin: 0 auto; padding: 18px 16px 0; display: flex; gap: 8px; overflow-x: auto; scrollbar-width: none; }
+.subnav__enlace {
+  padding: 9px 16px; border: 1px solid var(--linea); border-radius: var(--radio-full);
+  font: 600 .875rem var(--fuente-titulo); color: var(--carbon-600); white-space: nowrap;
+}
+.subnav__enlace:hover { border-color: var(--carbon-600); }
+.subnav__enlace.activo { background: var(--carbon-800); border-color: var(--carbon-800); color: var(--blanco); }
+
 .elegir { margin-top: 6px; }
 .elegir__opcion { transition: border-color .15s, transform .15s; }
 .elegir__opcion:hover { border-color: var(--rojo-600); transform: translateY(-2px); }
@@ -116,7 +125,7 @@ table.tabla { width: 100%; border-collapse: collapse; font-size: .875rem; }
 .impresion-qr { display: none; }
 @media print {
   @page { margin: 12mm; }
-  .nav, .panel > :not(.impresion-qr), .aviso { display: none !important; }
+  .nav, .subnav, .panel > :not(.impresion-qr), .aviso { display: none !important; }
   .admin, .panel { background: #fff; padding: 0; margin: 0; max-width: none; }
   .impresion-qr { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8mm; }
   .qr-tarjeta {
@@ -175,3 +184,6 @@ table.tabla { width: 100%; border-collapse: collapse; font-size: .875rem; }
 .grabador__pasos li.hecho { color: var(--verde); }
 .grabador__pasos li.hecho::marker { content: '✓  '; }
 .grabador__pasos li.actual { color: var(--carbon-800); font-weight: 600; }
+
+/* Domicilios por aceptar, arriba de los indicadores del inicio */
+.domicilios-nuevos { margin-bottom: 18px; }

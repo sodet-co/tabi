@@ -18,16 +18,22 @@ import { LogoTabi } from '@tabi/ui/logo';
 import { Aviso } from '@/componentes/ui/aviso';
 import { enAppGrabador } from '@/lib/ntag424/nfc-nativo';
 
-// Rutas relativas al restaurante: '' es el dashboard de /admin/[slug].
-const ENLACES = [
-  { destino: '', texto: 'Dashboard' },
-  { destino: '/menu', texto: 'Menú' },
-  { destino: '/mesas', texto: 'Mesas' },
-  { destino: '/cierre', texto: 'Cierre del día' },
-  { destino: '/reportes', texto: 'Reportes' },
-  { destino: '/equipo', texto: 'Equipo' },
-  { destino: '/configuracion', texto: 'Configuración' }
-] as const;
+// El panel tiene tres partes; cada una agrupa sus pantallas en pestañas. (Los pedidos se
+// manejan en la app del equipo.) Rutas relativas al restaurante: '' es /admin/[slug].
+type Pantalla = { destino: string; texto: string };
+const PARTES: { texto: string; pantallas: Pantalla[] }[] = [
+  { texto: 'Mi día', pantallas: [
+    { destino: '', texto: 'Resumen' },
+    { destino: '/reportes', texto: 'Ventas' },
+    { destino: '/cierre', texto: 'Cerrar el día' }
+  ] },
+  { texto: 'Menú', pantallas: [{ destino: '/menu', texto: 'Menú' }] },
+  { texto: 'Ajustes', pantallas: [
+    { destino: '/mesas', texto: 'Mesas y QR' },
+    { destino: '/equipo', texto: 'Equipo' },
+    { destino: '/configuracion', texto: 'Mi negocio' }
+  ] }
+];
 
 export function BotonSalir({ className = 'boton boton--contorno boton--pequeno' }: { className?: string }) {
   const router = useRouter();
@@ -47,7 +53,8 @@ function Nav({ slug, restaurantes }: { slug: string; restaurantes: Restaurante[]
   // El grabador solo aparece dentro de la app Android Grabador NFC. El panel se pinta solo en
   // el navegador (PanelProtegido espera la sesión), así que se puede preguntar al montar.
   const [enApp] = useState(enAppGrabador);
-  const enlaces = enApp ? [...ENLACES, { destino: '/grabador-nfc', texto: 'Grabador NFC' }] : ENLACES;
+  const partes = enApp ? [...PARTES, { texto: 'Grabador NFC', pantallas: [{ destino: '/grabador-nfc', texto: 'Grabador NFC' }] }] : PARTES;
+  const parteActual = partes.find((p) => p.pantallas.some((x) => ruta === `${base}${x.destino}`));
 
   // Cambia de restaurante sin salir de la sección en la que está (menú, reportes…).
   function cambiar(nuevo: string) {
@@ -55,9 +62,10 @@ function Nav({ slug, restaurantes }: { slug: string; restaurantes: Restaurante[]
   }
 
   return (
-    <nav className="nav">
+    <>
+    <nav className="nav" aria-label="Panel">
       <div className="nav__interior">
-        <Link className="nav__marca" href={base} aria-label="Tabi, ir al dashboard">
+        <Link className="nav__marca" href={base} aria-label="Tabi, ir a Mi día">
           <LogoTabi className="nav__logo" alto={26} />
         </Link>
         {restaurantes.length > 1 && (
@@ -65,23 +73,35 @@ function Nav({ slug, restaurantes }: { slug: string; restaurantes: Restaurante[]
             {restaurantes.map((r) => <option key={r.slug} value={r.slug}>{r.nombre}</option>)}
           </select>
         )}
-        {enlaces.map((enlace) => {
-          const destino = `${base}${enlace.destino}`;
-          const activo = ruta === destino;
+        {partes.map((parte) => {
+          const activa = parte === parteActual;
           return (
-            <Link key={destino} className={`nav__enlace ${activo ? 'activo' : ''}`} href={destino}
-              aria-current={activo ? 'page' : undefined}>
-              {enlace.texto}
+            <Link key={parte.texto} className={`nav__enlace ${activa ? 'activo' : ''}`} href={`${base}${parte.pantallas[0].destino}`}
+              aria-current={activa ? 'true' : undefined}>
+              {parte.texto}
             </Link>
           );
         })}
         <div className="nav__salida">
-          <a className="nav__enlace" href={`/${slug}`} target="_blank" rel="noopener">Ver carta</a>
+          <a className="nav__enlace" href={`/${slug}`} target="_blank" rel="noopener">Ver mi menú</a>
           <span className="nav__usuario">{sesion.usuario()?.nombre}</span>
           <BotonSalir />
         </div>
       </div>
     </nav>
+    {parteActual && parteActual.pantallas.length > 1 && (
+      <nav className="subnav" aria-label={parteActual.texto}>
+        {parteActual.pantallas.map((x) => {
+          const activa = ruta === `${base}${x.destino}`;
+          return (
+            <Link key={x.destino} className={`subnav__enlace ${activa ? 'activo' : ''}`} href={`${base}${x.destino}`} aria-current={activa ? 'page' : undefined}>
+              {x.texto}
+            </Link>
+          );
+        })}
+      </nav>
+    )}
+    </>
   );
 }
 

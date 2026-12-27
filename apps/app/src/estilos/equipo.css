@@ -260,3 +260,22 @@
 .sin-cobrar { border: 1px solid var(--rojo-600); }
 .aviso-dia { padding: 12px 14px; border-radius: var(--radio-md); background: var(--rojo-050); border: 1px solid var(--rojo-600); color: var(--carbon-800); font-size: .9rem; }
 .precuenta__impuesto { font-size: .85rem; color: var(--texto-suave); }
+
+/* Domicilios: mismas tarjetas de las cuentas, con los datos de entrega */
+.vistas__nuevos {
+  display: inline-grid; place-items: center; min-width: 1.5em; height: 1.5em; margin-left: 6px; padding: 0 .35em;
+  border-radius: 999px; background: var(--rojo-600); color: var(--blanco); font-size: .75rem; font-weight: 700; line-height: 1;
+}
+.domicilio--nuevo { border-color: var(--ambar); }
+.domicilio--listo { border-color: var(--verde); }
+.domicilio__lineas { list-style: none; padding: 0; display: grid; gap: 4px; }
+.domicilio__lineas strong { display: inline-block; min-width: 1.4em; font-variant-numeric: tabular-nums; }
+.domicilio__rechazo { display: grid; gap: 8px; }
+.entrega { display: grid; gap: 6px; margin: 0; font-size: .9rem; }
+.entrega div { display: grid; grid-template-columns: 5.5rem minmax(0, 1fr); gap: 8px; }
+.entrega dt { color: var(--texto-suave); }
+.entrega dd { margin: 0; overflow-wrap: anywhere; }
+.entrega a { text-decoration: underline; text-underline-offset: 2px; }
+.entrega__nota dd { font-weight: 600; }
+.comanda--domicilio .comanda__cabecera h2 { font-size: 1.1rem; }
+.comanda__nota { padding: 8px 10px; border-radius: var(--radio-sm, 8px); background: rgba(183, 121, 31, .12); font-weight: 600; overflow-wrap: anywhere; }

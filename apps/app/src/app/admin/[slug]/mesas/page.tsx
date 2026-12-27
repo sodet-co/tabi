@@ -265,7 +265,7 @@ export default function Mesas() {
   if (CONFIG.FUENTE !== 'supabase') {
     return (
       <main className="panel">
-        <div className="panel__cabecera"><h1 className="panel__saludo">Mesas</h1></div>
+        <div className="panel__cabecera"><h1 className="panel__saludo">Mesas y QR</h1></div>
         <section className="tarjeta bloque"><p className="texto-suave">Las mesas y sus QR funcionan con la base de datos en la nube. En el modo demo no están disponibles.</p></section>
       </main>
     );
@@ -290,7 +290,7 @@ export default function Mesas() {
   return (
     <main className="panel">
       <div className="panel__cabecera">
-        <h1 className="panel__saludo">Mesas</h1>
+        <h1 className="panel__saludo">Mesas y QR</h1>
         <div className="panel__acciones">
           <button className="boton boton--marca" onClick={() => window.print()} disabled={!activas.length}>Imprimir QR</button>
         </div>

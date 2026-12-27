@@ -31,7 +31,12 @@ Sin las variables de Supabase la app guarda todo en el navegador y al panel se e
 `supabase/migrations/20261031000000_esquema.sql` define todo el esquema. La mesa es la entidad
 central: ambientes → mesas (con su código para QR/NFC) → ocupaciones (cada apertura de la mesa,
 con su consecutivo por mesa y un código de 4 dígitos) → cuentas (particiones a, b, c…) → ítems.
-Los pedidos de domicilio entran por la función `crear_pedido`, que recalcula precios en la base.
+Toda venta es una cuenta, venga de una mesa o de un domicilio. El pedido de domicilio entra por
+`crear_pedido` (recalcula precios en la base) como solicitud, porque lo manda cualquiera desde la
+carta. Cuando el equipo o el administrador lo acepta nace una ocupación sin mesa, con su cuenta, y
+desde ahí usa lo mismo que una mesa: cocina, cobro, impuestos y cierre del día. Estados: recibido →
+aceptado → en_camino → entregado (o rechazado / cancelado). El inicio y los reportes del panel salen
+de la función `ventas`, que suma lo cobrado. Ver `20261213000000_domicilios_en_la_cuenta.sql`.
 `supabase/migrations/20261031120000_equipo_y_turnos.sql` agrega el equipo (mesero, cocina, admin) con PIN
 cifrado, los celulares vinculados y los turnos. Cada celular entra con una sesión anónima de
 Supabase: hay que tener activado **Authentication → Sign In / Providers → Allow anonymous

@@ -1,114 +1,121 @@
 'use client';
 
+// Reportes de lo cobrado, de mesas y domicilios juntos. Lo que sigue abierto no aparece hasta
+// que se cobra; el cuadre por método y por mesero de cada día está en Cerrar el día.
 import { useState } from 'react';
-import { aPesos, fechaHora, numero, precio } from '@/lib/formato';
+import { aPesos, fechaHora, inicioDelDia, numero, precio, unidades } from '@/lib/formato';
 import { useFuente } from '@/lib/restaurante-actual';
-import type { Pedido } from '@/lib/tipos';
+import type { Venta } from '@/lib/tipos';
 import { useDatos } from '@/lib/usar-datos';
 
 // Fecha local (no UTC): en Colombia, después de las 7 p. m. toISOString ya marca el día siguiente.
 const isoCorto = (fecha: Date) =>
   `${fecha.getFullYear()}-${String(fecha.getMonth() + 1).padStart(2, '0')}-${String(fecha.getDate()).padStart(2, '0')}`;
-const aFecha = (valor: string) => (valor ? new Date(`${valor}T00:00:00`) : null);
 
-const CLASE_ESTADO: Record<string, string> = {
-  recibido: 'pastilla pastilla--alerta',
-  preparando: 'pastilla',
-  entregado: 'pastilla pastilla--ok'
-};
-
-type Filtros = { desde: string; hasta: string; estado: string };
+type Filtros = { desde: string; hasta: string; origen: '' | Venta['origen'] };
 
 // Por defecto, los últimos 14 días contando hoy.
-function filtrosIniciales(): Filtros {
-  const hoy = new Date();
-  const hace14 = new Date();
-  hace14.setDate(hoy.getDate() - 13);
-  return { desde: isoCorto(hace14), hasta: isoCorto(hoy), estado: '' };
+const filtrosIniciales = (): Filtros => ({ desde: isoCorto(inicioDelDia(-13)), hasta: isoCorto(new Date()), origen: '' });
+
+// "Hasta" incluye ese día completo: se busca hasta el comienzo del siguiente.
+function rango({ desde, hasta }: Filtros): [Date, Date] {
+  const fin = hasta ? new Date(`${hasta}T00:00:00`) : new Date();
+  fin.setDate(fin.getDate() + 1);
+  return [desde ? new Date(`${desde}T00:00:00`) : new Date(0), fin];
 }
 
-function filtrar(pedidos: Pedido[], { desde, hasta, estado }: Filtros) {
-  const inicio = aFecha(desde);
-  const fin = aFecha(hasta);
-  if (fin) fin.setHours(23, 59, 59, 999);
-  return pedidos.filter((pedido) => {
-    const fecha = new Date(pedido.fecha);
-    return (!inicio || fecha >= inicio) && (!fin || fecha <= fin) &&
-      (!estado || pedido.estado === estado);
-  });
-}
+const platosDe = (venta: Venta) => venta.lineas.map((l) => `${unidades(l.unidades)}x ${l.nombre}`);
 
-function descargarCSV(lista: Pedido[]) {
-  const filas: (string | number)[][] = [['Pedido', 'Fecha', 'Cliente', 'Estado', 'Platos', 'Total COP']];
-  lista.forEach((pedido) => filas.push([
-    pedido.id,
-    new Date(pedido.fecha).toLocaleString('es-CO'),
-    pedido.cliente,
-    pedido.estado,
-    pedido.lineas.map((l) => `${l.cantidad}x ${l.nombre}`).join(' | '),
-    aPesos(pedido.total)
+function descargarCSV(lista: Venta[]) {
+  const filas: (string | number)[][] = [['Cuenta', 'Origen', 'Fecha', 'Pago', 'Platos', 'Venta COP', 'Propina COP']];
+  lista.forEach((venta) => filas.push([
+    venta.titulo,
+    venta.origen === 'mesa' ? 'Mesa' : 'Domicilio',
+    new Date(venta.fecha).toLocaleString('es-CO'),
+    venta.metodos.join(' + '),
+    platosDe(venta).join(' | '),
+    aPesos(venta.total),
+    aPesos(venta.propina)
   ]));
 
+  // El nombre lo escribe el cliente: una celda que empieza por = + - @ sería una fórmula en Excel.
+  const celda = (valor: string | number) => {
+    const texto = typeof valor === 'string' && /^[=+\-@\t\r]/.test(valor) ? `'${valor}` : String(valor);
+    return `"${texto.replace(/"/g, '""')}"`;
+  };
   // Separador ; y BOM para que Excel en español lo abra en columnas.
-  const csv = '﻿' + filas.map((fila) => fila.map((celda) => `"${String(celda).replace(/"/g, '""')}"`).join(';')).join('\n');
+  const csv = '\uFEFF' + filas.map((fila) => fila.map(celda).join(';')).join('\n');
   const enlace = document.createElement('a');
   enlace.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8;' }));
-  enlace.download = `pedidos-${isoCorto(new Date())}.csv`;
+  enlace.download = `ventas-${isoCorto(new Date())}.csv`;
   enlace.click();
   URL.revokeObjectURL(enlace.href);
 }
 
+function Indicador({ titulo, valor }: { titulo: string; valor: string }) {
+  return (
+    <article className="tarjeta indicador">
+      <span className="indicador__titulo">{titulo}</span><span className="indicador__valor">{valor}</span>
+    </article>
+  );
+}
+
 export default function Reportes() {
   const fuente = useFuente();
-  const { datos: pedidos } = useDatos(() => fuente.obtenerPedidos(), [fuente]);
   const [filtros, setFiltros] = useState(filtrosIniciales);
+  const { datos: ventas, error } = useDatos(() => fuente.obtenerVentas(...rango(filtros)), [fuente, filtros.desde, filtros.hasta]);
   const cambiar = (campo: keyof Filtros) => (evento: { target: { value: string } }) =>
     setFiltros((previos) => ({ ...previos, [campo]: evento.target.value }));
 
-  const lista = pedidos ? filtrar(pedidos, filtros) : [];
-  const ventas = lista.reduce((suma, p) => suma + p.total, 0);
-  const platos = lista.reduce((suma, p) => suma + p.lineas.reduce((s, l) => s + l.cantidad, 0), 0);
+  const lista = (ventas ?? []).filter((v) => !filtros.origen || v.origen === filtros.origen);
+  const platos = lista.reduce((suma, v) => suma + v.lineas.reduce((s, l) => s + l.unidades, 0), 0);
 
   return (
     <main className="panel">
-      <div className="panel__cabecera"><h1 className="panel__saludo">Reportes</h1></div>
+      <div className="panel__cabecera"><h1 className="panel__saludo">Ventas</h1></div>
 
       <section className="tarjeta bloque">
         <div className="filtros">
           <label className="campo"><span>Desde</span><input type="date" value={filtros.desde} onChange={cambiar('desde')} /></label>
           <label className="campo"><span>Hasta</span><input type="date" value={filtros.hasta} onChange={cambiar('hasta')} /></label>
-          <label className="campo"><span>Estado</span>
-            <select value={filtros.estado} onChange={cambiar('estado')}>
-              <option value="">Todos</option><option value="recibido">Recibido</option>
-              <option value="preparando">Preparando</option><option value="entregado">Entregado</option>
+          <label className="campo"><span>Origen</span>
+            <select value={filtros.origen} onChange={cambiar('origen')}>
+              <option value="">Mesas y domicilios</option><option value="mesa">Mesas</option><option value="domicilio">Domicilios</option>
             </select>
           </label>
-          <button className="boton boton--contorno" onClick={() => descargarCSV(lista)} disabled={!pedidos}>Descargar CSV</button>
+          <button className="boton boton--contorno" onClick={() => descargarCSV(lista)} disabled={!lista.length}>Descargar CSV</button>
         </div>
-        <div className="rejilla rejilla--3">
-          <article className="tarjeta indicador"><span className="indicador__titulo">Ventas</span><span className="indicador__valor">{precio(ventas)}</span></article>
-          <article className="tarjeta indicador"><span className="indicador__titulo">Pedidos</span><span className="indicador__valor">{numero(lista.length)}</span></article>
-          <article className="tarjeta indicador"><span className="indicador__titulo">Platos vendidos</span><span className="indicador__valor">{numero(platos)}</span></article>
+        <div className="rejilla rejilla--4">
+          <Indicador titulo="Ventas" valor={precio(lista.reduce((suma, v) => suma + v.total, 0))} />
+          <Indicador titulo="Propinas" valor={precio(lista.reduce((suma, v) => suma + v.propina, 0))} />
+          <Indicador titulo="Cuentas cobradas" valor={numero(lista.length)} />
+          <Indicador titulo="Platos vendidos" valor={unidades(platos)} />
         </div>
       </section>
 
       <section className="tarjeta bloque">
-        <div className="bloque__titulo"><h3>Pedidos</h3><span className="texto-pequeno texto-suave">{lista.length} pedidos en el filtro</span></div>
+        <div className="bloque__titulo">
+          <h3>Cuentas cobradas</h3>
+          <span className="texto-pequeno texto-suave">
+            {lista.length > 200 ? `Las 200 más recientes de ${numero(lista.length)}; el CSV las trae todas` : `${lista.length} en el filtro`}
+          </span>
+        </div>
         <div className="tabla-envoltura">
           <table className="tabla">
-            <thead><tr><th>Pedido</th><th>Fecha</th><th>Cliente</th><th>Platos</th><th>Total</th><th>Estado</th></tr></thead>
-            <tbody aria-busy={!pedidos}>
-              {lista.slice(0, 200).map((pedido) => (
-                <tr key={pedido.id}>
-                  <td><strong>{pedido.id}</strong></td>
-                  <td>{fechaHora(pedido.fecha)}</td>
-                  <td>{pedido.cliente}</td>
-                  <td>{pedido.lineas.map((l) => `${l.cantidad}x ${l.nombre}`).join(', ')}</td>
-                  <td><strong>{precio(pedido.total)}</strong></td>
-                  <td><span className={CLASE_ESTADO[pedido.estado] || 'pastilla'}>{pedido.estado}</span></td>
+            <thead><tr><th>Cuenta</th><th>Fecha</th><th>Platos</th><th>Pago</th><th>Propina</th><th>Venta</th></tr></thead>
+            <tbody aria-busy={!ventas && !error}>
+              {lista.slice(0, 200).map((venta) => (
+                <tr key={venta.id}>
+                  <td><strong>{venta.titulo}</strong></td>
+                  <td>{fechaHora(venta.fecha)}</td>
+                  <td>{platosDe(venta).join(', ')}</td>
+                  <td>{venta.metodos.join(' + ')}</td>
+                  <td>{precio(venta.propina)}</td>
+                  <td><strong>{precio(venta.total)}</strong></td>
                 </tr>
               ))}
-              {pedidos && !lista.length && <tr><td colSpan={6} className="texto-suave">Sin pedidos en ese rango.</td></tr>}
+              {error && <tr><td colSpan={6} className="texto-suave">{error}</td></tr>}
+              {ventas && !lista.length && <tr><td colSpan={6} className="texto-suave">No hay cuentas cobradas en ese rango.</td></tr>}
             </tbody>
           </table>
         </div>

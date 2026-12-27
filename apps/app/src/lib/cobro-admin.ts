@@ -62,11 +62,11 @@ export async function borrarMetodo(id: string) {
 }
 
 /* El día ------------------------------------------------------------------------------------- */
-export type MesaDelDia = { ocupacionId: string; mesa: string; consecutivo: number; abiertaEn: string; total: number; motivo: string | null };
+export type CuentaDelDia = { ocupacionId: string; lugar: string; abiertaEn: string; total: number; motivo: string | null };
 export type ResumenDia = {
   jornada: { id: string; abiertaEn: string; baseCaja: number } | null;
-  abiertas: MesaDelDia[];
-  sinCobrar: MesaDelDia[];
+  abiertas: CuentaDelDia[];
+  sinCobrar: CuentaDelDia[];
   ventas: number; propinas: number; cuentas: number;
   porMetodo: { metodo: string; efectivo: boolean; monto: number }[];
   porMesero: { mesero: string; cuentas: number; ventas: number; propinas: number }[];
@@ -80,11 +80,12 @@ export type DiaCerrado = {
 
 const totalItems = (items: Fila[]) => items.filter((i) => i.estado !== 'anulado').reduce((s, i) => s + i.subtotal_centavos, 0);
 
-// Mesas de unas ocupaciones con el total de lo pedido.
-async function mesasConTotal(ocupaciones: Fila[]): Promise<MesaDelDia[]> {
+// Las cuentas de unas ocupaciones (mesas y domicilios) con el total de lo pedido.
+async function conTotal(ocupaciones: Fila[]): Promise<CuentaDelDia[]> {
   if (!ocupaciones.length) return [];
-  const [mesas, cuentas] = await Promise.all([
-    supabase().from('mesas').select('id, nombre').in('id', [...new Set(ocupaciones.map((o) => o.mesa_id))]),
+  const [mesas, pedidos, cuentas] = await Promise.all([
+    supabase().from('mesas').select('id, nombre').in('id', [...new Set(ocupaciones.map((o) => o.mesa_id).filter(Boolean))]),
+    supabase().from('pedidos').select('id, codigo, cliente').in('id', ocupaciones.map((o) => o.pedido_id).filter(Boolean)),
     supabase().from('cuentas').select('id, ocupacion_id').in('ocupacion_id', ocupaciones.map((o) => o.id))
   ]);
   const listaCuentas = revisar(cuentas, 'No se pudieron cargar las cuentas');
@@ -93,10 +94,13 @@ async function mesasConTotal(ocupaciones: Fila[]): Promise<MesaDelDia[]> {
       'No se pudieron cargar los productos')
     : [];
   const nombre = new Map(revisar(mesas, 'No se pudieron cargar las mesas').map((m) => [m.id, m.nombre]));
+  const pedido = new Map(revisar(pedidos, 'No se pudieron cargar los domicilios').map((p) => [p.id, `Domicilio ${p.codigo} · ${p.cliente}`]));
   return ocupaciones.map((o) => {
     const ids = new Set(listaCuentas.filter((c) => c.ocupacion_id === o.id).map((c) => c.id));
     return {
-      ocupacionId: o.id, mesa: nombre.get(o.mesa_id) ?? '?', consecutivo: o.consecutivo, abiertaEn: o.abierta_en,
+      ocupacionId: o.id,
+      lugar: o.pedido_id ? pedido.get(o.pedido_id) ?? 'Domicilio' : `Mesa ${nombre.get(o.mesa_id) ?? '?'} #${String(o.consecutivo).padStart(4, '0')}`,
+      abiertaEn: o.abierta_en,
       total: totalItems(items.filter((i) => ids.has(i.cuenta_id))), motivo: o.motivo_sin_cobro ?? null
     };
   });
@@ -126,7 +130,7 @@ export async function cargarDia(restauranteId: string): Promise<ResumenDia> {
   if (!fila) return vacio;
 
   const [ocupaciones, equipo, { cobros, pagos }] = await Promise.all([
-    supabase().from('ocupaciones').select('id, mesa_id, consecutivo, estado, abierta_en, cerrada_sin_cobro, motivo_sin_cobro').eq('jornada_id', fila.id),
+    supabase().from('ocupaciones').select('id, mesa_id, pedido_id, consecutivo, estado, abierta_en, cerrada_sin_cobro, motivo_sin_cobro').eq('jornada_id', fila.id),
     supabase().from('equipo').select('id, nombre').eq('restaurante_id', restauranteId),
     cobrosDe([fila.id])
   ]);
@@ -165,8 +169,8 @@ export async function cargarDia(restauranteId: string): Promise<ResumenDia> {
   return {
     jornada: { id: fila.id, abiertaEn: fila.abierta_en, baseCaja: fila.base_caja_centavos },
     impuestos: [...impuestos.values()].sort((a, b) => b.porcentaje - a.porcentaje),
-    abiertas: await mesasConTotal(todas.filter((o) => o.estado !== 'cerrada')),
-    sinCobrar: await mesasConTotal(todas.filter((o) => o.cerrada_sin_cobro)),
+    abiertas: await conTotal(todas.filter((o) => o.estado !== 'cerrada')),
+    sinCobrar: await conTotal(todas.filter((o) => o.cerrada_sin_cobro)),
     ventas: cobros.reduce((s, c) => s + c.subtotal_centavos, 0),
     propinas: cobros.reduce((s, c) => s + c.propina_centavos, 0),
     cuentas: cobros.length,

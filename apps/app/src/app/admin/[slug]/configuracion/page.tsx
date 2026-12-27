@@ -54,7 +54,7 @@ export default function Configuracion() {
 
   return (
     <main className="panel">
-      <div className="panel__cabecera"><h1 className="panel__saludo">Configuración</h1></div>
+      <div className="panel__cabecera"><h1 className="panel__saludo">Mi negocio</h1></div>
 
       <section className="tarjeta bloque">
         <div className="bloque__titulo">

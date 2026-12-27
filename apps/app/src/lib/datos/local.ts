@@ -2,8 +2,8 @@
 // en .env (las funciones ya devuelven promesas).
 // Atiende un solo restaurante, el de la semilla: cualquier otro slug no existe.
 import { almacen, CLAVES } from '../almacenamiento';
-import type { DatosRestaurante, FuenteDatos, Pedido, Producto, Restaurante, Seccion } from '../tipos';
-import { restauranteSemilla, seccionesSemilla, productosSemilla, pedidosSemilla } from './semilla';
+import type { DatosRestaurante, FuenteDatos, Producto, Restaurante, Seccion, Venta } from '../tipos';
+import { restauranteSemilla, seccionesSemilla, productosSemilla, ventasSemilla } from './semilla';
 
 type Carta = { secciones: Seccion[]; productos: Producto[] };
 
@@ -17,10 +17,10 @@ const guardarCarta = (carta: Carta) => almacen.escribir(CLAVES.carta, carta);
 
 const nuevoId = (prefijo: string) => `${prefijo}-${Date.now().toString(36)}`;
 
-async function obtenerPedidos() {
-  let pedidos = almacen.leer<Pedido[] | null>(CLAVES.pedidos, null);
-  if (!pedidos) pedidos = almacen.escribir(CLAVES.pedidos, pedidosSemilla());
-  return [...pedidos].sort((a, b) => new Date(b.fecha).getTime() - new Date(a.fecha).getTime());
+async function todasLasVentas() {
+  let ventas = almacen.leer<Venta[] | null>(CLAVES.ventas, null);
+  if (!ventas) ventas = almacen.escribir(CLAVES.ventas, ventasSemilla());
+  return [...ventas].sort((a, b) => new Date(b.fecha).getTime() - new Date(a.fecha).getTime());
 }
 
 // Lo guardado por versiones anteriores no tenía slug: la semilla lo completa.
@@ -96,29 +96,27 @@ const datosLocales: DatosRestaurante = {
     guardarCarta(carta);
   },
 
-  /* Pedidos -------------------------------------------------------------- */
-  obtenerPedidos,
-
-  async crearPedido(pedido) {
-    const pedidos = await obtenerPedidos();
-    const nuevo: Pedido = {
-      id: `PD-${String(pedidos.length + 1).padStart(4, '0')}`,
-      fecha: new Date().toISOString(),
-      estado: 'recibido',
-      ...pedido
-    };
-    almacen.escribir(CLAVES.pedidos, [nuevo, ...pedidos]);
-    return nuevo;
+  /* Ventas y pedidos ------------------------------------------------------ */
+  async obtenerVentas(desde, hasta) {
+    return (await todasLasVentas()).filter((v) => new Date(v.fecha) >= desde && new Date(v.fecha) < hasta);
   },
 
-  async cambiarEstadoPedido(id, estado) {
-    const pedidos = await obtenerPedidos();
-    almacen.escribir(CLAVES.pedidos, pedidos.map((p) => (p.id === id ? { ...p, estado } : p)));
+  // Sin base de datos no hay quién acepte ni cobre: el pedido entra directo como venta.
+  async crearPedido(pedido) {
+    const ventas = await todasLasVentas();
+    const codigo = `PD-${String(ventas.length + 1).padStart(4, '0')}`;
+    const total = pedido.lineas.reduce((suma, l) => suma + l.precio * l.cantidad, 0);
+    almacen.escribir(CLAVES.ventas, [{
+      id: codigo, fecha: new Date().toISOString(), origen: 'domicilio', titulo: `${codigo} · ${pedido.cliente}`,
+      total, propina: 0, metodos: [],
+      lineas: pedido.lineas.map((l) => ({ seccionId: l.seccionId, nombre: l.nombre, unidades: l.cantidad, total: l.precio * l.cantidad }))
+    } satisfies Venta, ...ventas]);
+    return { codigo, total };
   },
 
   /* Utilidad para volver a los datos de ejemplo (no toca la sesión) */
   async reiniciarDatos() {
-    [CLAVES.carta, CLAVES.restaurante, `${CLAVES.carrito}.${restauranteSemilla.slug}`, CLAVES.pedidos]
+    [CLAVES.carta, CLAVES.restaurante, `${CLAVES.carrito}.${restauranteSemilla.slug}`, CLAVES.ventas]
       .forEach((clave) => almacen.borrar(clave));
   }
 };

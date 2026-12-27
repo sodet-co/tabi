@@ -1,37 +1,35 @@
 import type { Metadata, Viewport } from 'next';
-import { Inter, Poppins } from 'next/font/google';
+import { Plus_Jakarta_Sans } from 'next/font/google';
 import '@tabi/ui/estilos/tokens.css';
 import '@tabi/ui/estilos/base.css';
-import '@tabi/ui/estilos/componentes.css';
+import '@/estilos/sitio.css';
+import '@/estilos/demos.css';
+import '@/estilos/comanda.css';
 
-// Poppins es la tipografía del logotipo; Inter queda para textos largos y tablas.
-const poppins = Poppins({
+// Fuente variable (200 a 800): títulos en 800 muy apretados y párrafos en 300.
+const jakarta = Plus_Jakarta_Sans({
   subsets: ['latin'],
-  weight: ['400', '500', '600', '700'],
-  variable: '--fuente-poppins'
-});
-
-const inter = Inter({
-  subsets: ['latin'],
-  variable: '--fuente-inter'
+  variable: '--fuente-jakarta'
 });
 
 export const metadata: Metadata = {
   title: {
-    default: 'Tabi · La carta de tu restaurante en un código QR',
+    default: 'Tabi · Todo tu restaurante, desde la mesa',
     template: '%s · Tabi'
   },
   description:
-    'Tabi es la carta digital para restaurantes, bares y cafés: el cliente escanea el QR de la mesa, pide por WhatsApp y tú ves las ventas en un panel simple.'
+    'Tabi conecta la carta, los pedidos, la cocina y la caja de tu restaurante. El cliente ve su cuenta con un toque y tu equipo trabaja desde el celular.'
 };
 
 export const viewport: Viewport = {
-  themeColor: '#E8232B'
+  themeColor: '#35090F',
+  viewportFit: 'cover'
 };
 
 export default function RootLayout({ children }: LayoutProps<'/'>) {
   return (
-    <html lang="es" className={`${poppins.variable} ${inter.variable}`}>
+    // data-scroll-behavior: Next apaga el desplazamiento suave al cambiar de página.
+    <html lang="es" className={jakarta.variable} data-scroll-behavior="smooth">
       <body>{children}</body>
     </html>
   );

@@ -1,0 +1,49 @@
+/* Página de contacto: el formulario es una comanda de papel (el borde está en demos.css). */
+.contacto { display: grid; gap: 44px; align-items: start; }
+.contacto > * { min-width: 0; }
+@media (min-width: 1024px) { .contacto { grid-template-columns: 1fr minmax(0, 560px); gap: 80px; } }
+.contacto h1 { margin-bottom: 24px; max-width: 8ch; }
+.contacto-puntos { list-style: none; padding: 0; margin: 32px 0; display: grid; gap: 12px; font-weight: 600; }
+.contacto-puntos li { display: flex; gap: 14px; line-height: 1.5; }
+.contacto-puntos li::before { content: ''; flex-shrink: 0; width: 10px; height: 10px; margin-top: 7px; border-radius: 50%; background: var(--acento); }
+.contacto-directo { color: var(--texto-suave); }
+.contacto-directo a { color: var(--texto); font-weight: 700; text-decoration: underline; text-underline-offset: 4px; white-space: nowrap; }
+
+.comanda { min-height: 560px; display: flex; flex-direction: column; padding: 36px 24px 48px; }
+@media (min-width: 600px) { .comanda { padding: 44px 44px 60px; } }
+@media (min-width: 1024px) { .comanda { rotate: 1deg; } }
+.comanda-cabeza { display: flex; align-items: baseline; justify-content: space-between; }
+.comanda-cabeza strong { font-size: 30px; letter-spacing: -.045em; line-height: 1; }
+.comanda-cabeza span { font-size: 15px; font-weight: 600; color: #74473C; }
+.comanda-avance { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin: 20px 0 4px; }
+.comanda-avance i { height: 5px; border-radius: 5px; background: #F3E0D5; transition: background-color .4s; }
+.comanda-avance .actual { background: #F7A06F; }
+.comanda-avance .hecho { background: #C8202A; }
+.comanda-notas { margin: 12px 0 0; }
+.comanda-notas > div { display: grid; grid-template-columns: 76px 1fr auto; align-items: center; gap: 12px; min-height: 48px; border-bottom: 2px dashed #EAD6CA; font-size: 15px; line-height: 1.35; }
+.comanda-notas dt { color: #74473C; }
+.comanda-notas dd { margin: 0; font-weight: 700; }
+.comanda-notas button { min-height: 44px; border: 0; background: none; padding: 0; font-size: 14px; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; color: #74473C; }
+.comanda-paso { flex: 1; display: flex; flex-direction: column; padding-top: 28px; animation: entrada .5s var(--curva); }
+.comanda-paso h2 { font-size: clamp(27px, 2.6vw, 36px); line-height: 1.05; }
+.comanda-paso h2:focus { outline: none; }
+.comanda-paso > p { margin-top: 10px; color: #74473C; }
+.opciones { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 22px; }
+.opciones label { position: relative; cursor: pointer; }
+.opciones input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
+.opciones span { display: flex; align-items: center; min-height: 48px; padding: 8px 20px; border-radius: 999px; border: 1.5px solid #D9BFB2; font-size: 16px; font-weight: 600; transition: background-color .2s, color .2s, border-color .2s; }
+.opciones label:hover span { border-color: #35090F; }
+.opciones input:checked + span { background: #35090F; border-color: #35090F; color: #FFF; }
+.opciones input:focus-visible + span { outline: 2px solid #35090F; outline-offset: 3px; }
+.comanda-campos { display: grid; gap: 16px; margin-top: 22px; }
+.comanda-campos label { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 6px; font-size: 15px; font-weight: 600; }
+.comanda-campos small { font-size: 13.5px; font-weight: 400; color: #74473C; }
+.comanda-campos input, .comanda-campos textarea { width: 100%; min-height: 50px; padding: 12px 16px; border-radius: 14px; border: 1.5px solid #B08E80; background: #FFF; font-size: 16px; font-weight: 400; resize: vertical; }
+.comanda-campos input:focus, .comanda-campos textarea:focus { outline: 2px solid #35090F; outline-offset: 1px; border-radius: 14px; }
+.comanda-campos input[aria-invalid='true'] { border-color: #B42318; }
+.comanda-paso > .comanda-error { margin-top: 16px; font-size: 15px; font-weight: 600; color: #B42318; }
+.comanda-botones { display: flex; flex-wrap: wrap; gap: 10px; margin-top: auto; padding-top: 28px; }
+.comanda-botones .boton { height: 52px; }
+.comanda-botones .boton-demo { flex: 1; }
+.boton-papel { background: none; border-color: #D9BFB2; color: #35090F; }
+@media (prefers-reduced-motion: reduce) { .comanda-paso { animation: none; } }

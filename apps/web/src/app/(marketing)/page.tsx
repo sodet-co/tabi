@@ -1,138 +1,108 @@
-import { enApp } from '@/lib/config';
-import { Encabezado } from '@/componentes/landing/encabezado';
-import { FormContacto } from '@/componentes/landing/form-contacto';
-import { IsotipoTabi, LogoTabi } from '@tabi/ui/logo';
-import { AnioActual } from '@tabi/ui/anio';
+import type { CSSProperties } from 'react';
+import Link from 'next/link';
+import { MODULOS } from '@/lib/modulos';
+import { Camino } from '@/componentes/sitio/camino';
+import { Carrusel } from '@/componentes/sitio/carrusel';
+import { Cierre } from '@/componentes/sitio/cierre';
+import { Pagina } from '@/componentes/sitio/pagina';
+import { Palabras } from '@/componentes/sitio/palabras';
+import { Demo } from '@/componentes/demos';
+import { TocarMesa } from '@/componentes/demos/tocar-mesa';
 
-const FUNCIONES = [
-  { titulo: 'Carta siempre al día', texto: 'Cambias un precio o agregas un plato y la carta queda publicada de una vez. Nada de reimprimir menús.' },
-  { titulo: 'Agotados en un clic', texto: 'Se acabó el lomo: lo marcas agotado y desaparece de la carta. El cliente deja de pedir lo que no hay.' },
-  { titulo: 'Pedidos por WhatsApp', texto: 'El pedido llega al chat del restaurante con mesa, platos, notas de cocina y total ya sumado.' },
-  { titulo: 'Ventas a la vista', texto: 'Ventas del día, ticket promedio, plato estrella y ventas por sección, sin armar un Excel.' },
-  { titulo: 'Un QR por mesa', texto: 'Cada mesa tiene su código. El mesero sabe de dónde salió cada pedido desde el primer momento.' },
-  { titulo: 'Tu marca, no la nuestra', texto: 'Tu logo, tus fotos y tus secciones. El cliente ve tu restaurante, no una plataforma genérica.' }
+const CIFRAS = [
+  { numero: '1', titulo: 'toque para ver la cuenta', texto: 'Cada mesa tiene su chip. El cliente acerca el celular y ve qué lleva y cuánto va.' },
+  { numero: '0', titulo: 'apps por descargar', texto: 'La carta y la cuenta abren en el navegador. Tu equipo también entra desde ahí.' },
+  { numero: '$0', titulo: 'de comisión por pedido', texto: 'Los domicilios llegan directo a tu WhatsApp. Lo que vendes es tuyo.' }
 ];
 
 const PASOS = [
-  { titulo: 'Cargamos tu menú', texto: 'Nos pasas la carta como la tengas y queda montada con secciones, precios y fotos.' },
-  { titulo: 'Pegas los códigos', texto: 'Recibes un QR por mesa listo para imprimir. El cliente escanea con la cámara y ya.' },
-  { titulo: 'Atiendes y revisas', texto: 'Los pedidos llegan a tu WhatsApp y tú entras al panel cuando quieras ver cómo va el día.' }
+  { titulo: 'Nos pasas tu carta', texto: 'En foto, PDF o como la tengas. La dejamos montada con secciones, precios y fotos.' },
+  { titulo: 'Marcamos tus mesas', texto: 'Cada mesa recibe su código QR y, si quieres, su chip para abrir la cuenta con un toque.' },
+  { titulo: 'Entra tu equipo', texto: 'Vinculas los celulares una sola vez. Cada persona empieza turno con su nombre y su PIN.' },
+  { titulo: 'Abres y atiendes', texto: 'El día empieza solo con la primera mesa. Al cerrar, las cuentas ya están hechas.' }
 ];
 
-export default function Landing() {
+const retraso = (s: string) => ({ '--retraso': s }) as CSSProperties;
+
+export default function Inicio() {
   return (
-    <>
-      <Encabezado />
-
-      <main id="inicio">
-        <div className="hero-fondo">
-          <section className="hero">
-            <div className="hero__texto">
-              <span className="hero__etiqueta">Carta digital para restaurantes</span>
-              <h1 className="hero__titulo">
-                Tu carta, en el <span className="texto-marca">código QR</span> de cada mesa.
+    <Pagina mundo="tomate">
+      <section className="portada" data-mundo="tomate">
+        <div className="portada-glow" aria-hidden="true" />
+        <div className="contenedor">
+          <div className="portada-grid">
+            <div>
+              <h1 className="entrada-solida" style={retraso('.05s')}>
+                Todo pasa en la{' '}
+                <span className="subrayar">
+                  mesa
+                  <svg viewBox="0 0 300 30" preserveAspectRatio="none" aria-hidden="true"><path pathLength="1" d="M4 20 C 60 8, 120 26, 180 14 S 270 10, 296 18" /></svg>
+                </span>
               </h1>
-              <p className="hero__bajada">
-                El cliente escanea, ve el menú actualizado y manda el pedido a tu WhatsApp.
-                Tú cambias precios, marcas agotados y revisas las ventas del día desde un panel
-                que se entiende sin capacitación.
-              </p>
-              <div className="hero__acciones">
-                <a className="boton boton--marca" href="#contacto">Quiero Tabi en mi restaurante</a>
-              </div>
-              <ul className="hero__puntos">
-                <li>Sin comisión por pedido</li>
-                <li>El cliente no descarga nada</li>
-                <li>Cambios publicados al instante</li>
-              </ul>
-            </div>
-
-            <div className="hero__demo" aria-hidden="true">
-              <div className="telefono">
-                <div className="telefono__pantalla">
-                  <div className="mini-portada">
-                    <IsotipoTabi tamano={60} />
-                    <span className="mini-portada__nombre">La Cocina de Ana</span>
-                  </div>
-                  <span className="mini-boton">Menú</span>
-                  <span className="mini-boton">WhatsApp</span>
-                  <span className="mini-boton">Ubicación</span>
-                  <div className="mini-barra">
-                    <span>3 productos</span>
-                    <strong>$37.500</strong>
-                  </div>
+              <div className="entrada" style={retraso('.25s')}>
+                <p className="intro">
+                  Tabi conecta la carta, los pedidos, la cocina y la caja de tu restaurante.
+                  Tu cliente ve su cuenta con un toque y tu equipo atiende desde el celular.
+                </p>
+                <div className="botones">
+                  <Link className="boton boton-acento" href="/contacto">Agenda una demo <span className="flecha" aria-hidden="true">→</span></Link>
+                  <a className="boton boton-borde" href="#modulos">Ver cómo funciona</a>
                 </div>
               </div>
             </div>
-          </section>
-        </div>
-
-        <section className="cifras" aria-label="Tabi en cifras">
-          <article><strong className="texto-marca">1 minuto</strong><span>para cambiar un precio en toda la carta</span></article>
-          <article><strong className="texto-marca">0 apps</strong><span>que el cliente tenga que instalar</span></article>
-          <article><strong className="texto-marca">1 QR</strong><span>por mesa, con el pedido identificado</span></article>
-        </section>
-
-        <section className="franja" id="funciones">
-          <div className="franja__intro">
-            <h2>Lo que hace Tabi por tu restaurante</h2>
-            <p>Pensado para negocios que no tienen a nadie dedicado a la parte tecnológica.</p>
+            <div className="entrada" style={retraso('.4s')}><TocarMesa /></div>
           </div>
-          <div className="funciones">
-            {FUNCIONES.map((funcion) => (
-              <article className="funcion" key={funcion.titulo}>
-                <h3>{funcion.titulo}</h3>
-                <p>{funcion.texto}</p>
-              </article>
+        </div>
+      </section>
+
+      <section className="seccion" data-mundo="vino">
+        <div className="contenedor">
+          <div className="cabecera">
+            <Palabras className="titulo-l" texto="Tan fácil como sentarse a comer" />
+            <p className="intro" data-revelar="">Hecho para restaurantes que no tienen a nadie dedicado a la tecnología.</p>
+          </div>
+          <div className="cifras" data-escalonado="">
+            {CIFRAS.map((c) => (
+              <div className="cifra" data-item="" key={c.titulo}>
+                <p className="cifra-num">{c.numero}</p>
+                <h3>{c.titulo}</h3>
+                <p>{c.texto}</p>
+              </div>
             ))}
           </div>
-        </section>
-
-        <section className="pasos" id="pasos">
-          <div className="pasos__interior">
-            <div className="franja__intro franja__intro--claro">
-              <h2>Cómo se pone en marcha</h2>
-              <p>De la carta impresa al QR en la mesa, en la misma semana.</p>
-            </div>
-            <ol className="pasos__lista">
-              {PASOS.map((paso, i) => (
-                <li key={paso.titulo}>
-                  <span className="pasos__numero">{i + 1}</span>
-                  <h3>{paso.titulo}</h3>
-                  <p>{paso.texto}</p>
-                </li>
-              ))}
-            </ol>
-          </div>
-        </section>
-
-        <section className="franja contacto" id="contacto">
-          <div className="contacto__texto">
-            <h2>Hablemos de tu carta</h2>
-            <p>Cuéntanos de tu restaurante y te mostramos cómo quedaría tu menú en Tabi. Respondemos por WhatsApp el mismo día.</p>
-            <ul className="contacto__datos">
-              <li><strong>WhatsApp</strong><span>+57 300 111 2233</span></li>
-              <li><strong>Correo</strong><span>hola@tabi.co</span></li>
-              <li><strong>Dónde estamos</strong><span>Valledupar, Colombia</span></li>
-            </ul>
-          </div>
-          <FormContacto />
-        </section>
-      </main>
-
-      <footer className="pie-landing">
-        <div className="pie-landing__interior">
-          <a className="marca" href="#inicio" aria-label="Tabi, ir al inicio">
-            <LogoTabi className="marca__logo" alto={28} />
-          </a>
-          <nav aria-label="Enlaces del pie">
-            <a href="#funciones">Funciones</a>
-            <a href="#pasos">Cómo funciona</a>
-            <a href={enApp('/login')}>Entrar al panel</a>
-          </nav>
-          <span className="texto-pequeno">© <AnioActual /> Tabi · Carta digital para restaurantes</span>
         </div>
-      </footer>
-    </>
+      </section>
+
+      <Carrusel
+        titulo={<Palabras className="titulo-l" texto="De la carta a la caja" />}
+        diapositivas={MODULOS.map((m, i) => ({
+          id: m.id, nombre: m.nombre, mundo: m.mundo,
+          contenido: (
+            <div className={`modulo ${i % 2 ? 'modulo-rev' : ''}`}>
+              <div>
+                <p className="kicker">{m.para}</p>
+                <h3 className="modulo-nombre">{m.nombre}</h3>
+                <p className="intro">{m.intro}</p>
+                <ul className="pildoras">{m.beneficios.map((b) => <li key={b}>{b}</li>)}</ul>
+                <Link className="boton boton-acento" href={`/${m.id}`}>Conocer {m.nombre} <span className="flecha" aria-hidden="true">→</span></Link>
+              </div>
+              <div className="modulo-demo"><div><p className="demo-etiqueta">{m.prueba}</p><Demo id={m.id} /></div></div>
+            </div>
+          )
+        }))}
+      />
+
+      <section className="seccion" id="proceso" data-mundo="durazno">
+        <div className="contenedor">
+          <div className="cabecera">
+            <Palabras className="titulo-xl" texto="Montado en la misma semana" />
+            <p className="intro" data-revelar="">De la carta impresa a la primera mesa atendida con Tabi. Nosotros te acompañamos.</p>
+          </div>
+          <Camino pasos={PASOS} />
+        </div>
+      </section>
+
+      <Cierre />
+    </Pagina>
   );
 }

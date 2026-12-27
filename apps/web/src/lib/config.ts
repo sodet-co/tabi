@@ -9,3 +9,7 @@ export const CONFIG = {
 
 // Enlace absoluto a una ruta del producto, p. ej. enApp('/login').
 export const enApp = (ruta: string) => `${CONFIG.APP_URL}${ruta}`;
+
+// Chat directo con ventas, con el mensaje ya escrito si se pasa uno.
+export const enWhatsapp = (mensaje?: string) =>
+  `https://wa.me/${CONFIG.WHATSAPP_VENTAS}${mensaje ? `?text=${encodeURIComponent(mensaje)}` : ''}`;

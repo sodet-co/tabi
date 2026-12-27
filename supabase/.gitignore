@@ -6,3 +6,8 @@
 .env.keys
 .env.local
 .env.*.local
+
+# Respaldos de la BD: traen contraseñas cifradas y las llaves NFC. Nunca a git.
+*.backup
+*.backup.gz
+*.storage.zip

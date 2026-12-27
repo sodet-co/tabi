@@ -1,13 +1,13 @@
 'use client';
 
-// Cierre del día: el día empieza solo con la primera mesa y aquí lo cierra el administrador.
-// 1. Mesas que siguen abiertas: hay que cobrarlas (desde un celular) o cerrarlas sin cobrar.
+// Cierre del día: el día empieza solo con la primera cuenta y aquí lo cierra el administrador.
+// 1. Cuentas (mesas y domicilios) que siguen abiertas: hay que cobrarlas (desde un celular) o cerrarlas sin cobrar.
 // 2. Cuadre: lo cobrado por método, el efectivo que debería haber y el que se contó.
 // 3. Propinas por mesero. Después, el historial de días cerrados.
 import { useState, type FormEvent } from 'react';
 import { CONFIG } from '@/lib/config';
 import {
-  cargarDia, cargarDiasCerrados, cerrarDia, cerrarSinCobrarPanel, fijarBaseCaja, type MesaDelDia
+  cargarDia, cargarDiasCerrados, cerrarDia, cerrarSinCobrarPanel, fijarBaseCaja, type CuentaDelDia
 } from '@/lib/cobro-admin';
 import { fechaHora, precio } from '@/lib/formato';
 import { useFuente } from '@/lib/restaurante-actual';
@@ -17,7 +17,7 @@ import { aviso } from '@/componentes/ui/aviso';
 const aCentavos = (pesos: string) => Math.round((Number(pesos.replace(/[^\d]/g, '')) || 0) * 100);
 const enPesos = (centavos: number) => String(Math.round(centavos / 100));
 
-function MesaAbierta({ mesa, alCerrar }: { mesa: MesaDelDia; alCerrar: () => void }) {
+function CuentaAbierta({ cuenta, alCerrar }: { cuenta: CuentaDelDia; alCerrar: () => void }) {
   const [motivo, setMotivo] = useState<string | null>(null);
   const [enviando, setEnviando] = useState(false);
 
@@ -25,8 +25,8 @@ function MesaAbierta({ mesa, alCerrar }: { mesa: MesaDelDia; alCerrar: () => voi
     if (!motivo) return;
     setEnviando(true);
     try {
-      await cerrarSinCobrarPanel(mesa.ocupacionId, motivo.trim());
-      aviso(`Mesa ${mesa.mesa} cerrada sin cobrar`);
+      await cerrarSinCobrarPanel(cuenta.ocupacionId, motivo.trim());
+      aviso(`${cuenta.lugar}: cerrada sin cobrar`);
       alCerrar();
     } catch (e) {
       aviso((e as Error).message);
@@ -37,15 +37,15 @@ function MesaAbierta({ mesa, alCerrar }: { mesa: MesaDelDia; alCerrar: () => voi
   return (
     <li className="cierre__mesa">
       <div>
-        <strong>Mesa {mesa.mesa}</strong> <span className="texto-suave">#{String(mesa.consecutivo).padStart(4, '0')}</span>
-        <div className="texto-pequeno texto-suave">Abierta {fechaHora(mesa.abiertaEn)} · {precio(mesa.total)}</div>
+        <strong>{cuenta.lugar}</strong>
+        <div className="texto-pequeno texto-suave">Abierta {fechaHora(cuenta.abiertaEn)} · {precio(cuenta.total)}</div>
       </div>
       {motivo === null ? (
         <button className="boton boton--contorno boton--pequeno" onClick={() => setMotivo('')}>Cerrar sin cobrar</button>
       ) : (
         <div className="cierre__motivo">
-          <input id={`motivo-${mesa.ocupacionId}`} aria-label="Motivo" value={motivo} maxLength={200}
-            placeholder="Motivo (ej. mesa de pruebas)" onChange={(e) => setMotivo(e.target.value)} />
+          <input id={`motivo-${cuenta.ocupacionId}`} aria-label="Motivo" value={motivo} maxLength={200}
+            placeholder="Motivo (ej. prueba)" onChange={(e) => setMotivo(e.target.value)} />
           <button className="boton boton--peligro boton--pequeno" disabled={motivo.trim().length < 3 || enviando} onClick={cerrar}>Cerrar</button>
           <button className="boton boton--fantasma boton--pequeno" onClick={() => setMotivo(null)}>Cancelar</button>
         </div>
@@ -90,7 +90,7 @@ export default function CierreDelDia() {
 
   async function cerrar() {
     if (!j) return;
-    if (!confirm('¿Cerrar el día? Después no se pueden reabrir sus mesas.')) return;
+    if (!confirm('¿Cerrar el día? Después no se pueden reabrir sus cuentas.')) return;
     setCerrando(true);
     try {
       await cerrarDia(j.id, contado ? aCentavos(contado) : null, notas);
@@ -108,31 +108,31 @@ export default function CierreDelDia() {
   return (
     <main className="panel">
       <div className="panel__cabecera">
-        <h1 className="panel__saludo">Cierre del día</h1>
+        <h1 className="panel__saludo">Cerrar el día</h1>
         {j && <span className="texto-suave">Día abierto desde {fechaHora(j.abiertaEn)}</span>}
       </div>
 
       {!j ? (
         <section className="tarjeta bloque">
-          <p className="texto-suave">No hay un día abierto. El día empieza solo cuando se abre la primera mesa.</p>
+          <p className="texto-suave">No hay un día abierto. El día empieza solo cuando se abre la primera mesa o se acepta el primer domicilio.</p>
         </section>
       ) : (
         <>
           <section className={`tarjeta bloque ${dia.abiertas.length ? 'cierre__pendiente' : ''}`}>
             <div className="bloque__titulo">
-              <h3>1. Mesas abiertas</h3>
+              <h3>1. Cuentas abiertas</h3>
               <span className="texto-pequeno texto-suave">
                 {dia.abiertas.length ? 'Cóbralas desde un celular del equipo o ciérralas sin cobrar' : 'Todo cerrado'}
               </span>
             </div>
             {dia.abiertas.length ? (
               <ul className="cierre__mesas">
-                {dia.abiertas.map((m) => <MesaAbierta key={m.ocupacionId} mesa={m} alCerrar={recargar} />)}
+                {dia.abiertas.map((m) => <CuentaAbierta key={m.ocupacionId} cuenta={m} alCerrar={recargar} />)}
               </ul>
-            ) : <p className="texto-pequeno texto-suave">No queda ninguna mesa abierta.</p>}
+            ) : <p className="texto-pequeno texto-suave">No queda ninguna mesa ni domicilio por cerrar.</p>}
             {dia.sinCobrar.length > 0 && (
               <p className="texto-pequeno texto-suave">
-                Cerradas sin cobrar hoy: {dia.sinCobrar.map((m) => `Mesa ${m.mesa} (${precio(m.total)}, ${m.motivo})`).join(' · ')}
+                Cerradas sin cobrar hoy: {dia.sinCobrar.map((m) => `${m.lugar} (${precio(m.total)}, ${m.motivo})`).join(' · ')}
               </p>
             )}
           </section>
@@ -201,7 +201,7 @@ export default function CierreDelDia() {
             <label className="campo campo--ancho"><span>Notas del cierre</span>
               <input id="notas-cierre" value={notas} maxLength={500} onChange={(e) => setNotas(e.target.value)} placeholder="Opcional" /></label>
             <button className="boton boton--marca" disabled={dia.abiertas.length > 0 || cerrando} onClick={cerrar}>
-              {dia.abiertas.length ? 'Cierra primero las mesas abiertas' : cerrando ? 'Cerrando…' : 'Cerrar el día'}
+              {dia.abiertas.length ? 'Cierra primero las cuentas abiertas' : cerrando ? 'Cerrando…' : 'Cerrar el día'}
             </button>
           </section>
         </>

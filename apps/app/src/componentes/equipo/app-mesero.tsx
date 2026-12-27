@@ -1,6 +1,7 @@
 'use client';
 
-// La app del mesero en turno: la sala en vivo y el detalle de cada mesa con sus cuentas.
+// La app del mesero en turno: la sala y los domicilios en vivo, y el detalle de cada mesa o
+// domicilio con sus cuentas.
 // Toda acción que cambie una cuenta pasa por el PIN (ModalPin) y la base la registra
 // a nombre de quien está en turno.
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -8,12 +9,13 @@ import { precio } from '@/lib/formato';
 import type { EstadoDispositivo } from '@/lib/equipo/dispositivo';
 import {
   abrirMesa, agregarItems, anularItem, cargarCarta, cargarCerradas, cargarSala, cerrarMesa, reabrirMesa, dividirItem, escucharSala,
-  juntarCuentas, moverItems, nuevaCuenta, pedirCuenta, quitarItem, totalDe,
-  atenderLlamado, entregarItems, cobrarCuenta, anularCobro, cerrarSinCobrar, type Cuenta, type Item, type Llamado, type Mesa, type Ocupacion, type Producto, type Sala, type Seccion
+  despacharPedido, juntarCuentas, lugarDe, moverItems, nuevaCuenta, pedirCuenta, quitarItem, totalDe,
+  atenderLlamado, entregarItems, cobrarCuenta, anularCobro, cerrarSinCobrar, type Cuenta, type Item, type Llamado, type Mesa, type Ocupacion, type PedidoSala, type Producto, type Sala, type Seccion
 } from '@/lib/equipo/mesero';
 import { aviso } from '@/componentes/ui/aviso';
 import { desglosar, textoImpuesto } from '@/lib/impuestos';
 import { ModalPin } from './teclado-pin';
+import { avanceDe, DatosEntrega, VistaDomicilios } from './domicilios';
 import { minutos, useAhora } from './tiempo';
 import { AppCocina } from './app-cocina';
 import { sonar } from './sonido';
@@ -88,14 +90,14 @@ function Llamados({ sala, llamados, alAtender, alIrAMesa }: {
 }
 
 /* Lo que la cocina dejó listo ------------------------------------------------------------ */
-// Una fila por mesa con lo que hay que llevarle. "Entregado" no pide PIN.
+// Una fila por mesa con lo que hay que llevarle (los domicilios salen completos, desde su vista). "Entregado" no pide PIN.
 function PorLlevar({ sala, ocupacionId, alEntregar, alIrAMesa }: {
   sala: Sala; ocupacionId?: string; alEntregar: () => void; alIrAMesa?: (mesaId: string) => void;
 }) {
   const ahora = useAhora();
   const [entregando, setEntregando] = useState<string | null>(null);
   const filas = sala.ocupaciones
-    .filter((o) => !ocupacionId || o.id === ocupacionId)
+    .filter((o) => o.mesaId && (!ocupacionId || o.id === ocupacionId))
     .map((o) => {
       const cuentas = new Set(sala.cuentas.filter((c) => c.ocupacionId === o.id).map((c) => c.id));
       // Un plato dividido es uno solo para llevar.
@@ -156,7 +158,7 @@ function VistaSala({ sala, alElegir, alAtender }: { sala: Sala; alElegir: (mesa:
     return totalDe(sala.items.filter((i) => cuentas.has(i.cuentaId)));
   };
   const llama = (o?: Ocupacion) => Boolean(o) && sala.llamados.some((l) => l.ocupacionId === o!.id);
-  const abiertas = sala.ocupaciones.length;
+  const abiertas = sala.ocupaciones.filter((o) => o.mesaId).length;
 
   return (
     <div className="sala">
@@ -167,7 +169,7 @@ function VistaSala({ sala, alElegir, alAtender }: { sala: Sala; alElegir: (mesa:
       {sala.jornada?.deOtroDia && (
         <p className="aviso-dia" role="alert">
           <strong>El día que empezó el {new Date(sala.jornada.abiertaEn).toLocaleDateString('es-CO', { weekday: 'long', day: 'numeric', month: 'long' })} no se ha cerrado.</strong>
-          {' '}Cobra o cierra las mesas que quedaron abiertas y pide a un administrador que cierre el día desde el panel.
+          {' '}Cobra o cierra las mesas y los domicilios que quedaron abiertos y pide a un administrador que cierre el día desde el panel.
         </p>
       )}
       <p className="sala__resumen">{abiertas} de {sala.mesas.length} mesas ocupadas</p>
@@ -207,10 +209,10 @@ function VistaSala({ sala, alElegir, alAtender }: { sala: Sala; alElegir: (mesa:
 
 /* Agregar productos ---------------------------------------------------------------------- */
 // Marchar no pide PIN: el producto queda a nombre de quien está en turno.
-function AgregarProductos({ carta, cuenta, nombreMesa, alMarchar, alCerrar }: {
+function AgregarProductos({ carta, cuenta, lugar, alMarchar, alCerrar }: {
   carta: { secciones: Seccion[]; productos: Producto[] };
   cuenta: Cuenta;
-  nombreMesa: string;
+  lugar: string;
   alMarchar: () => void;
   alCerrar: () => void;
 }) {
@@ -243,7 +245,7 @@ function AgregarProductos({ carta, cuenta, nombreMesa, alMarchar, alCerrar }: {
     <div className="hoja">
       <div className="hoja__caja hoja__caja--completa" role="dialog" aria-modal="true" aria-label="Agregar productos">
         <div className="hoja__cabecera">
-          <h2>Mesa {nombreMesa} · cuenta {cuenta.particion}</h2>
+          <h2>{lugar} · cuenta {cuenta.particion}</h2>
           <button className="boton boton--fantasma boton--pequeno" onClick={alCerrar}>Cerrar</button>
         </div>
         <div className="chips" role="tablist">
@@ -288,8 +290,8 @@ function AgregarProductos({ carta, cuenta, nombreMesa, alMarchar, alCerrar }: {
 }
 
 /* Acciones sobre un producto ------------------------------------------------------------- */
-function HojaItem({ item, cuenta, cuentas, sala, nombreMesa, conPin, alCambiar, alCerrar }: {
-  item: Item; cuenta: Cuenta; cuentas: Cuenta[]; sala: Sala; nombreMesa: string; conPin: ConPin;
+function HojaItem({ item, cuenta, cuentas, sala, lugar, esDomicilio, conPin, alCambiar, alCerrar }: {
+  item: Item; cuenta: Cuenta; cuentas: Cuenta[]; sala: Sala; lugar: string; esDomicilio: boolean; conPin: ConPin;
   alCambiar: () => void; alCerrar: () => void;
 }) {
   const otras = cuentas.filter((c) => c.id !== cuenta.id);
@@ -337,7 +339,8 @@ function HojaItem({ item, cuenta, cuentas, sala, nombreMesa, conPin, alCambiar, 
       setEntregando(false);
     }
   }
-  const porEntregar = item.estado === 'listo' || (!item.aCocina && item.estado === 'pendiente');
+  // Un domicilio sale completo, no plato por plato.
+  const porEntregar = !esDomicilio && (item.estado === 'listo' || (!item.aCocina && item.estado === 'pendiente'));
 
   const [quitando, setQuitando] = useState(false);
   async function quitar() {
@@ -377,7 +380,7 @@ function HojaItem({ item, cuenta, cuentas, sala, nombreMesa, conPin, alCambiar, 
         <div className="hoja__cabecera">
           <div>
             <h2>{nombre}</h2>
-            <p className="texto-pequeno texto-suave">Mesa {nombreMesa} · cuenta {cuenta.particion} · {precio(item.subtotal)}</p>
+            <p className="texto-pequeno texto-suave">{lugar} · cuenta {cuenta.particion} · {precio(item.subtotal)}</p>
           </div>
           <button className="boton boton--fantasma boton--pequeno" onClick={alCerrar}>Cerrar</button>
         </div>
@@ -424,7 +427,7 @@ function HojaItem({ item, cuenta, cuentas, sala, nombreMesa, conPin, alCambiar, 
             </button>
           </section>
         )}
-        {!item.divisionId && cuentas.length < 2 && (
+        {!esDomicilio && !item.divisionId && cuentas.length < 2 && (
           <p className="texto-pequeno texto-suave">Para dividir o mover, primero crea otra cuenta en la mesa.</p>
         )}
 
@@ -432,7 +435,7 @@ function HojaItem({ item, cuenta, cuentas, sala, nombreMesa, conPin, alCambiar, 
           <section className="hoja__seccion">
             <h3>Quitar</h3>
             <p className="texto-pequeno texto-suave">
-              {item.aCocina ? 'La cocina todavía no lo empieza' : 'Todavía no se ha llevado a la mesa'}: se quita sin PIN y queda registrado a tu nombre.
+              {item.aCocina ? 'La cocina todavía no lo empieza' : 'Todavía no se ha entregado'}: se quita sin PIN y queda registrado a tu nombre.
             </p>
             <div><button className="boton boton--peligro" onClick={quitar} disabled={quitando}>
               {quitando ? 'Quitando…' : `Quitar ${nombre}`}
@@ -442,7 +445,7 @@ function HojaItem({ item, cuenta, cuentas, sala, nombreMesa, conPin, alCambiar, 
         <section className="hoja__seccion">
           <h3>Anular</h3>
           <p className="texto-pequeno texto-suave">
-            {item.aCocina ? 'Ya salió a cocina' : 'Ya se llevó a la mesa'}: anularlo necesita tu PIN y el de un administrador.
+            {item.aCocina ? 'Ya salió a cocina' : 'Ya se entregó'}: anularlo necesita tu PIN y el de un administrador.
           </p>
           {!admins.length ? (
             <p className="texto-pequeno texto-suave">Anular necesita el PIN de un administrador, y ninguno tiene PIN todavía.</p>
@@ -468,12 +471,13 @@ type FilaPago = { metodoId: string; monto: string; recibido: string };
 const aCentavos = (pesos: string) => Math.round((Number(pesos.replace(/[^\d]/g, '')) || 0) * 100);
 const enPesos = (centavos: number) => String(Math.round(centavos / 100));
 
-function HojaCobro({ cuenta, items, sala, nombreMesa, conPin, alCerrar }: {
-  cuenta: Cuenta; items: Item[]; sala: Sala; nombreMesa: string; conPin: ConPin; alCerrar: () => void;
+function HojaCobro({ cuenta, items, sala, lugar, esDomicilio, conPin, alCerrar }: {
+  cuenta: Cuenta; items: Item[]; sala: Sala; lugar: string; esDomicilio: boolean; conPin: ConPin; alCerrar: () => void;
 }) {
   const subtotal = totalDe(items);
   const sugerida = Math.round(subtotal * sala.propinaSugerida / 100);
-  const [modo, setModo] = useState<'sugerida' | 'ninguna' | 'otra'>(sala.propinaSugerida > 0 ? 'sugerida' : 'ninguna');
+  // En un domicilio el cliente ya vio un total: la propina se ofrece, pero no viene puesta.
+  const [modo, setModo] = useState<'sugerida' | 'ninguna' | 'otra'>(sala.propinaSugerida > 0 && !esDomicilio ? 'sugerida' : 'ninguna');
   const [otra, setOtra] = useState('');
   const propina = modo === 'sugerida' ? sugerida : modo === 'otra' ? aCentavos(otra) : 0;
   const total = subtotal + propina;
@@ -486,7 +490,7 @@ function HojaCobro({ cuenta, items, sala, nombreMesa, conPin, alCerrar }: {
   const metodoDe = (id: string) => metodos.find((m) => m.id === id);
   const cambio = filas.reduce((s, f, n) => s + (metodoDe(f.metodoId)?.efectivo && f.recibido ? aCentavos(f.recibido) - montos[n] : 0), 0);
   const error =
-    !metodos.length ? 'No hay métodos de pago activos: actívalos en el panel, en Configuración'
+    !metodos.length ? 'No hay métodos de pago activos: actívalos en el panel, en Ajustes → Mi negocio'
     : propina > subtotal ? 'La propina no puede ser mayor que la cuenta'
     : montos.some((m) => m <= 0) ? 'Cada método debe pagar algo'
     : filas.some((f, n) => metodoDe(f.metodoId)?.efectivo && f.recibido && aCentavos(f.recibido) < montos[n]) ? 'El efectivo recibido no alcanza'
@@ -502,7 +506,7 @@ function HojaCobro({ cuenta, items, sala, nombreMesa, conPin, alCerrar }: {
     const como = filas.map((f) => metodoDe(f.metodoId)?.nombre).join(' + ');
     conPin({
       titulo: `Cobrar cuenta ${cuenta.particion}`,
-      detalle: `Mesa ${nombreMesa} · ${precio(total)} · ${como}`,
+      detalle: `${lugar} · ${precio(total)} · ${como}`,
       exito: cambio > 0 ? `Cobrado. Entrega ${precio(cambio)} de cambio` : 'Cuenta cobrada',
       ejecutar: async (pin) => {
         await cobrarCuenta(cuenta.id, propina, pagos, pin);
@@ -517,7 +521,7 @@ function HojaCobro({ cuenta, items, sala, nombreMesa, conPin, alCerrar }: {
         <div className="hoja__cabecera">
           <div>
             <h2>Cobrar cuenta {cuenta.particion}</h2>
-            <p className="texto-pequeno texto-suave">Mesa {nombreMesa}</p>
+            <p className="texto-pequeno texto-suave">{lugar}</p>
           </div>
           <button className="boton boton--fantasma boton--pequeno" onClick={alCerrar}>Cerrar</button>
         </div>
@@ -591,28 +595,20 @@ function HojaCobro({ cuenta, items, sala, nombreMesa, conPin, alCerrar }: {
   );
 }
 
-/* Detalle de una mesa -------------------------------------------------------------------- */
-function DetalleMesa({ sala, mesa, conPin, carta, recargar, alVolver, esAdmin }: {
-  sala: Sala; mesa: Mesa; conPin: ConPin; recargar: () => void; esAdmin: boolean;
+/* Detalle de una mesa o un domicilio -------------------------------------------------------------------- */
+function DetalleCuentas({ sala, ocupacion, conPin, carta, recargar, alVolver, esAdmin }: {
+  sala: Sala; ocupacion: Ocupacion; conPin: ConPin; recargar: () => void; esAdmin: boolean;
   carta: { secciones: Seccion[]; productos: Producto[] } | null;
   alVolver: () => void;
 }) {
   const ahora = useAhora();
-  const ocupacion = sala.ocupaciones.find((o) => o.mesaId === mesa.id);
-  const cuentas = useMemo(() => sala.cuentas.filter((c) => c.ocupacionId === ocupacion?.id), [sala, ocupacion]);
+  const lugar = lugarDe(sala, ocupacion);
+  const pedido = sala.pedidos.find((p) => p.id === ocupacion.pedidoId);
+  const cuentas = useMemo(() => sala.cuentas.filter((c) => c.ocupacionId === ocupacion.id), [sala, ocupacion]);
   const [agregandoA, setAgregandoA] = useState<Cuenta | null>(null);
   const [itemAbierto, setItemAbierto] = useState<string | null>(null);
   const [cobrando, setCobrando] = useState<Cuenta | null>(null);
   const [motivo, setMotivo] = useState<string | null>(null);
-
-  if (!ocupacion) {
-    return (
-      <div className="detalle">
-        <button className="boton boton--fantasma boton--pequeno" onClick={alVolver}>← Sala</button>
-        <p className="texto-suave">La mesa {mesa.nombre} está libre.</p>
-      </div>
-    );
-  }
 
   const itemsDe = (c: Cuenta) => sala.items.filter((i) => i.cuentaId === c.id);
   const total = totalDe(sala.items.filter((i) => cuentas.some((c) => c.id === i.cuentaId)));
@@ -621,6 +617,20 @@ function DetalleMesa({ sala, mesa, conPin, carta, recargar, alVolver, esAdmin }:
   const cobroDe = (c: Cuenta) => sala.cobros.find((b) => b.cuentaId === c.id);
   // Cuentas con productos que falta cobrar: sin cobrarlas no se cierra la mesa.
   const porCobrar = cuentas.filter((c) => c.estado === 'abierta' && totalDe(itemsDe(c)) > 0);
+
+  const [despachando, setDespachando] = useState(false);
+  async function despachar(p: PedidoSala) {
+    setDespachando(true);
+    try {
+      await despacharPedido(p.id);
+      aviso(`${p.codigo} va en camino`);
+    } catch (e) {
+      aviso((e as Error).message);
+    } finally {
+      setDespachando(false);
+      recargar();
+    }
+  }
 
   const juntar = (origen: Cuenta, destino: Cuenta) => conPin({
     titulo: `Juntar ${origen.particion} con ${destino.particion}`,
@@ -632,17 +642,22 @@ function DetalleMesa({ sala, mesa, conPin, carta, recargar, alVolver, esAdmin }:
   return (
     <div className="detalle">
       <div className="detalle__cabecera">
-        <button className="boton boton--fantasma boton--pequeno" onClick={alVolver}>← Sala</button>
+        <button className="boton boton--fantasma boton--pequeno" onClick={alVolver}>← {pedido ? 'Domicilios' : 'Sala'}</button>
         <div className="detalle__titulo">
-          <h2>Mesa {mesa.nombre} <span className="texto-suave">{consecutivo(ocupacion.consecutivo)}</span></h2>
-          <p className="texto-pequeno texto-suave">
-            {ocupacion.estado === 'por_cobrar' ? 'Pidieron la cuenta' : `Abierta hace ${minutos(ocupacion.abiertaEn, ahora)}`}
-            {' · '}Código para la mesa: <strong>{ocupacion.codigoAcceso}</strong>
-          </p>
+          <h2>{lugar} {!pedido && <span className="texto-suave">{consecutivo(ocupacion.consecutivo)}</span>}</h2>
+          {pedido ? (
+            <p className="texto-pequeno texto-suave">{avanceDe(sala, pedido).texto} · aceptado hace {minutos(ocupacion.abiertaEn, ahora)}</p>
+          ) : (
+            <p className="texto-pequeno texto-suave">
+              {ocupacion.estado === 'por_cobrar' ? 'Pidieron la cuenta' : `Abierta hace ${minutos(ocupacion.abiertaEn, ahora)}`}
+              {' · '}Código para la mesa: <strong>{ocupacion.codigoAcceso}</strong>
+            </p>
+          )}
         </div>
         <p className="detalle__total">{precio(total)}</p>
       </div>
 
+      {pedido && <section className="cuenta"><DatosEntrega pedido={pedido} /></section>}
       <Llamados sala={sala} llamados={sala.llamados.filter((l) => l.ocupacionId === ocupacion.id)} alAtender={recargar} />
       <PorLlevar sala={sala} ocupacionId={ocupacion.id} alEntregar={recargar} />
 
@@ -653,7 +668,7 @@ function DetalleMesa({ sala, mesa, conPin, carta, recargar, alVolver, esAdmin }:
         return (
           <section key={cuenta.id} className={`cuenta ${pagada ? 'cuenta--pagada' : ''}`}>
             <div className="cuenta__cabecera">
-              <h3>Cuenta {cuenta.particion} {pagada && <span className="pastilla pastilla--ok">Pagada</span>}</h3>
+              <h3>{pedido && cuentas.length === 1 ? 'Pedido' : `Cuenta ${cuenta.particion}`} {pagada && <span className="pastilla pastilla--ok">Pagada</span>}</h3>
               <span className="cuenta__total">{precio(totalDe(items))}</span>
             </div>
             {cobro && (
@@ -708,38 +723,56 @@ function DetalleMesa({ sala, mesa, conPin, carta, recargar, alVolver, esAdmin }:
       })}
 
       <div className="detalle__acciones">
-        <button className="boton boton--contorno" onClick={() => conPin({
-          titulo: 'Nueva cuenta', detalle: `Mesa ${mesa.nombre}`, exito: 'Cuenta creada',
+        {pedido?.estado === 'aceptado' && (
+          <button className={`boton ${avanceDe(sala, pedido).listoParaSalir ? 'boton--marca' : 'boton--contorno'}`}
+            disabled={despachando || total === 0} onClick={() => despachar(pedido)}>
+            {despachando ? 'Marcando…' : 'Salió a entregar'}
+          </button>
+        )}
+        {!pedido && <button className="boton boton--contorno" onClick={() => conPin({
+          titulo: 'Nueva cuenta', detalle: lugar, exito: 'Cuenta creada',
           ejecutar: (pin) => nuevaCuenta(ocupacion.id, pin).then(() => undefined)
-        })}>Nueva cuenta</button>
-        {ocupacion.estado === 'abierta' && (
+        })}>Nueva cuenta</button>}
+        {!pedido && ocupacion.estado === 'abierta' && (
           <button className="boton boton--contorno" onClick={() => conPin({
-            titulo: 'Pidieron la cuenta', detalle: `Mesa ${mesa.nombre} · ${precio(total)}`, exito: 'Mesa por cobrar',
+            titulo: 'Pidieron la cuenta', detalle: `${lugar} · ${precio(total)}`, exito: 'Mesa por cobrar',
             ejecutar: (pin) => pedirCuenta(ocupacion.id, pin).then(() => undefined)
           })}>Pidieron la cuenta</button>
         )}
-        <button className="boton boton--peligro" disabled={porCobrar.length > 0} onClick={() => conPin({
-          titulo: `Cerrar mesa ${mesa.nombre}`, detalle: `Total ${precio(total)}. La mesa queda libre.`, exito: `Mesa ${mesa.nombre} cerrada`,
-          ejecutar: async (pin) => { await cerrarMesa(ocupacion.id, pin); alVolver(); }
-        })}>Cerrar mesa</button>
+        {pedido ? (
+          <button className="boton boton--contorno" disabled={porCobrar.length > 0 || (total > 0 && pedido.estado !== 'en_camino')}
+            onClick={() => conPin({
+              titulo: total > 0 ? `${pedido.codigo} entregado` : `Cancelar ${pedido.codigo}`,
+              detalle: total > 0 ? `${pedido.cliente} · ${precio(total)}` : 'No le queda ningún producto',
+              exito: total > 0 ? `${pedido.codigo} entregado` : `${pedido.codigo} cancelado`,
+              ejecutar: async (pin) => { await cerrarMesa(ocupacion.id, pin); alVolver(); }
+            })}>{total > 0 ? 'Entregado al cliente' : 'Cancelar domicilio'}</button>
+        ) : (
+          <button className="boton boton--peligro" disabled={porCobrar.length > 0} onClick={() => conPin({
+            titulo: `Cerrar ${lugar.toLowerCase()}`, detalle: `Total ${precio(total)}. La mesa queda libre.`, exito: `${lugar} cerrada`,
+            ejecutar: async (pin) => { await cerrarMesa(ocupacion.id, pin); alVolver(); }
+          })}>Cerrar mesa</button>
+        )}
         {esAdmin && porCobrar.length > 0 && motivo === null && (
           <button className="boton boton--fantasma" onClick={() => setMotivo('')}>Cerrar sin cobrar</button>
         )}
       </div>
       {porCobrar.length > 0 && (
         <p className="texto-pequeno texto-suave">
-          Para cerrar la mesa, cobra {porCobrar.length === 1 ? 'la cuenta' : 'las cuentas'} {porCobrar.map((c) => c.particion).join(', ')}.
+          Para {pedido ? 'terminar el domicilio' : 'cerrar la mesa'}, {pedido
+            ? pedido.estado === 'aceptado' ? 'márcalo como salido y cóbralo.' : 'cóbralo.'
+            : `cobra ${porCobrar.length === 1 ? 'la cuenta' : 'las cuentas'} ${porCobrar.map((c) => c.particion).join(', ')}.`}
         </p>
       )}
       {motivo !== null && (
         <section className="cuenta sin-cobrar">
           <h3>Cerrar sin cobrar</h3>
-          <p className="texto-pequeno texto-suave">Para mesas que se fueron sin pagar o que quedaron abiertas de pruebas. Lo pedido queda registrado como no cobrado.</p>
+          <p className="texto-pequeno texto-suave">{pedido ? 'Para domicilios que se cancelaron o que el cliente no recibió.' : 'Para mesas que se fueron sin pagar o que quedaron abiertas de pruebas.'} Lo pedido queda registrado como no cobrado.</p>
           <label className="campo"><span>Motivo</span>
-            <input id="motivo-sin-cobrar" value={motivo} maxLength={200} onChange={(e) => setMotivo(e.target.value)} placeholder="Ej. Mesa de pruebas" /></label>
+            <input id="motivo-sin-cobrar" value={motivo} maxLength={200} onChange={(e) => setMotivo(e.target.value)} placeholder={pedido ? 'Ej. El cliente no respondió' : 'Ej. Mesa de pruebas'} /></label>
           <div className="hoja__botones">
             <button className="boton boton--peligro" disabled={motivo.trim().length < 3} onClick={() => conPin({
-              titulo: `Cerrar mesa ${mesa.nombre} sin cobrar`, detalle: motivo.trim(), exito: `Mesa ${mesa.nombre} cerrada sin cobrar`,
+              titulo: 'Cerrar sin cobrar', detalle: `${lugar} · ${motivo.trim()}`, exito: `${lugar}: cerrada sin cobrar`,
               ejecutar: async (pin) => { await cerrarSinCobrar(ocupacion.id, motivo.trim(), pin); alVolver(); }
             })}>Cerrar sin cobrar</button>
             <button className="boton boton--fantasma" onClick={() => setMotivo(null)}>Cancelar</button>
@@ -748,14 +781,14 @@ function DetalleMesa({ sala, mesa, conPin, carta, recargar, alVolver, esAdmin }:
       )}
 
       {agregandoA && carta && (
-        <AgregarProductos carta={carta} cuenta={agregandoA} nombreMesa={mesa.nombre} alMarchar={recargar} alCerrar={() => setAgregandoA(null)} />
+        <AgregarProductos carta={carta} cuenta={agregandoA} lugar={lugar} alMarchar={recargar} alCerrar={() => setAgregandoA(null)} />
       )}
       {cobrando && (
-        <HojaCobro cuenta={cobrando} items={itemsDe(cobrando)} sala={sala} nombreMesa={mesa.nombre} conPin={conPin}
+        <HojaCobro cuenta={cobrando} items={itemsDe(cobrando)} sala={sala} lugar={lugar} esDomicilio={Boolean(pedido)} conPin={conPin}
           alCerrar={() => setCobrando(null)} />
       )}
       {item && cuentaDelItem && (
-        <HojaItem item={item} cuenta={cuentaDelItem} cuentas={cuentas} sala={sala} nombreMesa={mesa.nombre}
+        <HojaItem item={item} cuenta={cuentaDelItem} cuentas={cuentas} sala={sala} lugar={lugar} esDomicilio={Boolean(pedido)}
           conPin={conPin} alCambiar={recargar} alCerrar={() => setItemAbierto(null)} />
       )}
     </div>
@@ -766,9 +799,9 @@ function DetalleMesa({ sala, mesa, conPin, carta, recargar, alVolver, esAdmin }:
 // Historial del día para responder preguntas sobre una cuenta o reabrir una mesa cerrada
 // por error. Solo lectura: para corregir algo, se reabre la mesa.
 function Cerradas({ restauranteId, sala, conPin, alReabrir }: {
-  restauranteId: string; sala: Sala; conPin: ConPin; alReabrir: (mesaId: string) => void;
+  restauranteId: string; sala: Sala; conPin: ConPin; alReabrir: (ocupacionId: string) => Promise<void>;
 }) {
-  const [datos, setDatos] = useState<{ ocupaciones: Ocupacion[]; cuentas: Cuenta[]; items: Item[] } | null>(null);
+  const [datos, setDatos] = useState<{ ocupaciones: Ocupacion[]; cuentas: Cuenta[]; items: Item[]; pedidos: PedidoSala[] } | null>(null);
   const [error, setError] = useState('');
   const [abierta, setAbierta] = useState<string | null>(null);
   const ahora = useAhora();
@@ -782,23 +815,24 @@ function Cerradas({ restauranteId, sala, conPin, alReabrir }: {
   }, [restauranteId]);
 
   if (error) return <p className="acceso-error" role="alert">{error}</p>;
-  if (!datos) return <p className="sala__resumen" aria-busy="true">Cargando mesas cerradas…</p>;
-  if (!datos.ocupaciones.length) return <p className="sala__resumen">Hoy todavía no se ha cerrado ninguna mesa.</p>;
+  if (!datos) return <p className="sala__resumen" aria-busy="true">Cargando cuentas cerradas…</p>;
+  if (!datos.ocupaciones.length) return <p className="sala__resumen">Hoy todavía no se ha cerrado ninguna cuenta.</p>;
 
-  const nombreMesa = (id: string) => sala.mesas.find((m) => m.id === id)?.nombre ?? '?';
+  const lugar = (o: Ocupacion) => lugarDe({ mesas: sala.mesas, pedidos: datos.pedidos }, o);
+  const pedidoDe = (o: Ocupacion) => datos.pedidos.find((p) => p.id === o.pedidoId);
   const nombrePersona = (id: string | null) => sala.equipo.find((p) => p.id === id)?.nombre;
   const cuentasDe = (o: Ocupacion) => datos.cuentas.filter((c) => c.ocupacionId === o.id);
   const itemsDe = (c: Cuenta) => datos.items.filter((i) => i.cuentaId === c.id);
   const totalOcupacion = (o: Ocupacion) => totalDe(datos.items.filter((i) => cuentasDe(o).some((c) => c.id === i.cuentaId)));
   const hora = (f: string) => new Date(f).toLocaleTimeString('es-CO', { hour: 'numeric', minute: '2-digit' });
   const dentroDe12Horas = (o: Ocupacion) => Boolean(o.cerradaEn) && ahora - new Date(o.cerradaEn!).getTime() < 12 * 3600 * 1000;
-  const mesaOcupada = (o: Ocupacion) => sala.ocupaciones.some((x) => x.mesaId === o.mesaId);
+  const mesaOcupada = (o: Ocupacion) => Boolean(o.mesaId) && sala.ocupaciones.some((x) => x.mesaId === o.mesaId);
 
   const reabrir = (o: Ocupacion) => conPin({
-    titulo: `Reabrir mesa ${nombreMesa(o.mesaId)}`,
+    titulo: `Reabrir ${lugar(o)}`,
     detalle: `${consecutivo(o.consecutivo)} · ${precio(totalOcupacion(o))}. Vuelve con sus cuentas y productos.`,
-    exito: `Mesa ${nombreMesa(o.mesaId)} reabierta`,
-    ejecutar: async (pin) => { const r = await reabrirMesa(o.id, pin); alReabrir(r.mesa_id); }
+    exito: `${lugar(o)}: cuenta reabierta`,
+    ejecutar: async (pin) => { await reabrirMesa(o.id, pin); await alReabrir(o.id); }
   });
 
   return (
@@ -808,9 +842,9 @@ function Cerradas({ restauranteId, sala, conPin, alReabrir }: {
         return (
           <li key={o.id} className="cerrada">
             <button className="cerrada__fila" aria-expanded={expandida} onClick={() => setAbierta(expandida ? null : o.id)}>
-              <span className="cerrada__mesa">Mesa {nombreMesa(o.mesaId)} <span className="texto-suave">{consecutivo(o.consecutivo)}</span></span>
+              <span className="cerrada__mesa">{lugar(o)} <span className="texto-suave">{pedidoDe(o)?.cliente ?? consecutivo(o.consecutivo)}</span></span>
               <span className="cerrada__detalle">
-                Cerrada {o.cerradaEn && hora(o.cerradaEn)}{nombrePersona(o.cerradaPor) && ` por ${nombrePersona(o.cerradaPor)}`}
+                {pedidoDe(o)?.estado === 'entregado' ? 'Entregado' : pedidoDe(o)?.estado === 'cancelado' ? 'Cancelado' : 'Cerrada'} {o.cerradaEn && hora(o.cerradaEn)}{nombrePersona(o.cerradaPor) && ` por ${nombrePersona(o.cerradaPor)}`}
                 {o.vecesReabierta > 0 && ` · reabierta ${o.vecesReabierta} ${o.vecesReabierta === 1 ? 'vez' : 'veces'}`}
               </span>
               <span className="cerrada__total">{precio(totalOcupacion(o))}</span>
@@ -838,9 +872,9 @@ function Cerradas({ restauranteId, sala, conPin, alReabrir }: {
                 {!dentroDe12Horas(o) ? (
                   <p className="texto-pequeno texto-suave">Se cerró hace más de 12 horas: ya no se puede reabrir.</p>
                 ) : mesaOcupada(o) ? (
-                  <p className="texto-pequeno texto-suave">La mesa {nombreMesa(o.mesaId)} ya está ocupada otra vez. Ciérrala para poder reabrir esta cuenta.</p>
+                  <p className="texto-pequeno texto-suave">La {lugar(o).toLowerCase()} ya está ocupada otra vez. Ciérrala para poder reabrir esta cuenta.</p>
                 ) : (
-                  <div><button className="boton boton--contorno" onClick={() => reabrir(o)}>Reabrir mesa {nombreMesa(o.mesaId)}</button></div>
+                  <div><button className="boton boton--contorno" onClick={() => reabrir(o)}>{o.pedidoId ? 'Reabrir domicilio' : `Reabrir ${lugar(o).toLowerCase()}`}</button></div>
                 )}
               </div>
             )}
@@ -857,24 +891,26 @@ export function AppMesero({ estado }: { estado: EstadoDispositivo }) {
   const [sala, setSala] = useState<Sala | null>(null);
   const [error, setError] = useState('');
   const [carta, setCarta] = useState<{ secciones: Seccion[]; productos: Producto[] } | null>(null);
-  const [mesaId, setMesaId] = useState<string | null>(null);
+  // La mesa o el domicilio que se está viendo.
+  const [ocupacionId, setOcupacionId] = useState<string | null>(null);
   const [paso, setPaso] = useState<Paso | null>(null);
-  const [vista, setVista] = useState<'sala' | 'cerradas' | 'cocina'>('sala');
+  const [vista, setVista] = useState<'sala' | 'domicilios' | 'cerradas' | 'cocina'>('sala');
   const esAdmin = estado.turno?.rol === 'admin';
 
-  // Suena cuando llega un llamado nuevo o la cocina deja algo listo (no en la primera carga).
-  const vistos = useRef<{ llamados: Set<string>; listos: Set<string> } | null>(null);
+  // Suena cuando llega un llamado o un domicilio nuevo, o la cocina deja algo listo (no en la primera carga).
+  const vistos = useRef<{ llamados: Set<string>; listos: Set<string>; pedidos: Set<string> } | null>(null);
   useEffect(() => {
     if (!sala) return;
     const listos = sala.items.filter((i) => i.estado === 'listo').map((i) => i.divisionId ?? i.id);
+    const porResponder = sala.pedidos.filter((p) => p.estado === 'recibido').map((p) => p.id);
     const antes = vistos.current;
     if (antes) {
       const nuevos = sala.llamados.filter((l) => !antes.llamados.has(l.id));
       if (nuevos.some((l) => l.motivo === 'cuenta')) sonar('cuenta');
-      else if (nuevos.length) sonar('llamado');
+      else if (nuevos.length || porResponder.some((id) => !antes.pedidos.has(id))) sonar('llamado');
       else if (listos.some((k) => !antes.listos.has(k))) sonar('listo');
     }
-    vistos.current = { llamados: new Set(sala.llamados.map((l) => l.id)), listos: new Set(listos) };
+    vistos.current = { llamados: new Set(sala.llamados.map((l) => l.id)), listos: new Set(listos), pedidos: new Set(porResponder) };
   }, [sala]);
 
   const cargar = useCallback(() => {
@@ -902,29 +938,41 @@ export function AppMesero({ estado }: { estado: EstadoDispositivo }) {
   if (error && !sala) return <p className="acceso-error" role="alert">{error}</p>;
   if (!sala) return <p className="sala__resumen" aria-busy="true">Cargando mesas…</p>;
 
-  const mesa = sala.mesas.find((m) => m.id === mesaId);
+  const ocupacion = sala.ocupaciones.find((o) => o.id === ocupacionId);
+  const porResponder = sala.pedidos.filter((p) => p.estado === 'recibido').length;
+
+  // Entra a una cuenta recién abierta o reabierta: primero trae la sala, que todavía no la tiene.
+  async function entrarA(id: string) {
+    setSala(await cargarSala(restauranteId));
+    setOcupacionId(id);
+  }
 
   function elegir(m: Mesa) {
-    if (sala!.ocupaciones.some((o) => o.mesaId === m.id)) {
-      setMesaId(m.id);
+    const abierta = sala!.ocupaciones.find((o) => o.mesaId === m.id);
+    if (abierta) {
+      setOcupacionId(abierta.id);
       return;
     }
     setPaso({
       titulo: `Abrir mesa ${m.nombre}`,
       exito: `Mesa ${m.nombre} abierta`,
-      ejecutar: async (pin) => { await abrirMesa(m.id, pin); setMesaId(m.id); }
+      ejecutar: async (pin) => { const r = await abrirMesa(m.id, pin); await entrarA(r.ocupacion_id); }
     });
   }
 
   return (
     <>
-      {mesa ? (
-        <DetalleMesa sala={sala} mesa={mesa} conPin={setPaso} carta={carta} recargar={cargar} alVolver={() => setMesaId(null)} esAdmin={esAdmin} />
+      {ocupacion ? (
+        <DetalleCuentas key={ocupacion.id} sala={sala} ocupacion={ocupacion} conPin={setPaso} carta={carta} recargar={cargar} alVolver={() => setOcupacionId(null)} esAdmin={esAdmin} />
       ) : (
         <>
           <div className="chips vistas" role="tablist">
             <button role="tab" aria-selected={vista === 'sala'} className={`chip ${vista === 'sala' ? 'activo' : ''}`}
               onClick={() => setVista('sala')}>Sala</button>
+            <button role="tab" aria-selected={vista === 'domicilios'} className={`chip ${vista === 'domicilios' ? 'activo' : ''}`}
+              onClick={() => setVista('domicilios')}>
+              Domicilios{porResponder > 0 && <span className="vistas__nuevos" aria-label={`${porResponder} por aceptar`}>{porResponder}</span>}
+            </button>
             <button role="tab" aria-selected={vista === 'cerradas'} className={`chip ${vista === 'cerradas' ? 'activo' : ''}`}
               onClick={() => setVista('cerradas')}>Cerradas hoy</button>
             {esAdmin && (
@@ -934,10 +982,12 @@ export function AppMesero({ estado }: { estado: EstadoDispositivo }) {
           </div>
           {vista === 'sala'
             ? <VistaSala sala={sala} alElegir={elegir} alAtender={cargar} />
+            : vista === 'domicilios'
+            ? <VistaDomicilios sala={sala} alElegir={setOcupacionId} alCambiar={cargar} />
             : vista === 'cocina'
             ? <AppCocina estado={estado} />
             : <Cerradas restauranteId={restauranteId} sala={sala} conPin={setPaso}
-                alReabrir={(id) => { setVista('sala'); setMesaId(id); }} />}
+                alReabrir={entrarA} />}
         </>
       )}
       {paso && (

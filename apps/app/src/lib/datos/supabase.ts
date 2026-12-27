@@ -1,7 +1,7 @@
 // Mismas funciones que local.ts, mismos nombres de campo hacia las vistas.
 // Aquí vive toda la traducción entre las columnas de Postgres (snake_case,
 // precio_centavos) y lo que esperan las pantallas (precio, seccionId, imagen).
-import type { DatosRestaurante, FuenteDatos, Pedido, Producto, Restaurante, Seccion } from '../tipos';
+import type { DatosRestaurante, FuenteDatos, Producto, Restaurante, Seccion, Venta } from '../tipos';
 import { supabase, revisar } from './cliente-supabase';
 
 // Las filas llegan sin tipo desde Supabase; los traductores de abajo les dan forma.
@@ -34,19 +34,18 @@ const aProducto = (fila: Fila): Producto => ({
   impuesto: fila.impuesto_nombre ? { nombre: fila.impuesto_nombre, porcentaje: Number(fila.impuesto_porcentaje) } : null
 });
 
-const aPedido = (fila: Fila): Pedido => ({
-  id: fila.codigo,
-  fecha: fila.creado_en,
-  cliente: fila.cliente,
-  nota: fila.nota,
-  estado: fila.estado,
-  total: fila.total_centavos,
-  lineas: ((fila.pedido_items || []) as Fila[]).map((item) => ({
-    productoId: item.producto_id,
-    seccionId: item.seccion_id,
-    nombre: item.nombre,
-    precio: item.precio_centavos,
-    cantidad: item.cantidad
+const aVenta = (fila: Fila): Venta => ({
+  id: fila.id,
+  fecha: fila.fecha,
+  origen: fila.origen,
+  titulo: fila.origen === 'domicilio'
+    ? `${fila.codigo} · ${fila.cliente}`
+    : `Mesa ${fila.mesa} #${String(fila.consecutivo).padStart(4, '0')}${fila.particion === 'a' ? '' : ` · ${fila.particion}`}`,
+  total: fila.total,
+  propina: fila.propina,
+  metodos: fila.metodos ?? [],
+  lineas: ((fila.lineas ?? []) as Fila[]).map((l) => ({
+    seccionId: l.seccion_id, nombre: l.nombre, unidades: l.cantidad / l.partes, total: l.subtotal
   }))
 });
 
@@ -164,47 +163,33 @@ function datosRestaurante(slug: string): DatosRestaurante {
       revisar(await supabase().from('productos').delete().eq('id', id), 'No se pudo borrar el plato');
     },
 
-    /* Pedidos ------------------------------------------------------------ */
-    async obtenerPedidos() {
+    /* Ventas y pedidos --------------------------------------------------- */
+    async obtenerVentas(desde, hasta) {
       const id = await restauranteId();
       const filas = revisar(
-        await supabase().from('pedidos')
-          .select('*, pedido_items(*)')
-          .eq('restaurante_id', id)
-          .order('creado_en', { ascending: false })
-          .limit(500),
-        'No se pudieron cargar los pedidos'
-      );
-      return filas.map(aPedido);
+        await supabase().rpc('ventas', { p_restaurante_id: id, p_desde: desde.toISOString(), p_hasta: hasta.toISOString() }),
+        'No se pudieron cargar las ventas'
+      ) as Fila[];
+      return filas.map(aVenta);
     },
 
-    // El total que llega desde el navegador se ignora: lo recalcula la función
-    // crear_pedido con los precios que hay en la base.
+    // Los precios no se mandan: la función crear_pedido usa los que hay en la base. Sus
+    // mensajes ("Uno de los platos ya no está disponible") son para el cliente.
     async crearPedido(pedido) {
-      const datos = revisar(
-        await supabase().rpc('crear_pedido', {
-          p_restaurante_slug: slug,
-          p_cliente: pedido.cliente,
-          p_nota: pedido.nota,
-          p_items: pedido.lineas.map((linea) => ({ productoId: linea.productoId, cantidad: linea.cantidad }))
-        }),
-        'No se pudo registrar el pedido'
-      );
-      return {
-        ...pedido,
-        id: datos.codigo,
-        total: datos.total_centavos,
-        estado: 'recibido',
-        fecha: new Date().toISOString()
-      };
-    },
-
-    async cambiarEstadoPedido(codigo, estado) {
-      const id = await restauranteId();
-      revisar(
-        await supabase().from('pedidos').update({ estado }).eq('restaurante_id', id).eq('codigo', codigo),
-        'No se pudo cambiar el estado del pedido'
-      );
+      const { data, error } = await supabase().rpc('crear_pedido', {
+        p_restaurante_slug: slug,
+        p_cliente: pedido.cliente,
+        p_telefono: pedido.telefono,
+        p_direccion: pedido.direccion,
+        p_nota: pedido.nota,
+        p_items: pedido.lineas.map((linea) => ({ productoId: linea.productoId, cantidad: linea.cantidad }))
+      });
+      if (error) {
+        console.error('No se pudo registrar el pedido', error);
+        // P0001: lo lanzó la función con un mensaje para mostrar; lo demás es técnico.
+        throw new Error(error.code === 'P0001' ? error.message : 'No se pudo enviar el pedido. Intenta otra vez.');
+      }
+      return { codigo: data.codigo, total: data.total_centavos };
     },
 
     /* Solo existe en la versión local */

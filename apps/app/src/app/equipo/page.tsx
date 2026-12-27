@@ -59,7 +59,7 @@ function Vincular({ codigoInicial, alVincular }: { codigoInicial: string; alVinc
 
   return (
     <Caja>
-      <Marca titulo="Vincular este celular" texto="Se hace una sola vez. Pide el código al administrador: aparece en el panel, en Equipo." />
+      <Marca titulo="Vincular este celular" texto="Se hace una sola vez. Pide el código al administrador: aparece en el panel, en Ajustes → Equipo." />
       {error && <p className="acceso-error" role="alert">{error}</p>}
       <form className="acceso-forma" onSubmit={enviar}>
         <label className="campo"><span>Código</span>
@@ -89,7 +89,7 @@ function Esperando({ estado, alCambiar }: { estado: EsperandoAprobacion; alCambi
   return (
     <Caja ocupado>
       <Marca titulo="Esperando aprobación"
-        texto={`${estado.dispositivo} pidió entrar a ${estado.restaurante.nombre}. Pídele a un administrador que lo apruebe en el panel, en Equipo. Esta pantalla avanza sola.`} />
+        texto={`${estado.dispositivo} pidió entrar a ${estado.restaurante.nombre}. Pídele a un administrador que lo apruebe en el panel, en Ajustes → Equipo. Esta pantalla avanza sola.`} />
     </Caja>
   );
 }
@@ -99,7 +99,7 @@ function ElegirPersona({ estado, alElegir }: { estado: EstadoDispositivo; alEleg
     <Caja>
       <Marca titulo={estado.restaurante.nombre} texto={`${estado.dispositivo} · ¿Quién inicia turno?`} />
       {!estado.equipo.length ? (
-        <p className="acceso-pista">Todavía no hay nadie con PIN en el equipo. El administrador lo agrega desde el panel, en Equipo.</p>
+        <p className="acceso-pista">Todavía no hay nadie con PIN en el equipo. El administrador lo agrega desde el panel, en Ajustes → Equipo.</p>
       ) : (
         <div className="equipo-personas">
           {estado.equipo.map((persona) => (

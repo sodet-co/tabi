@@ -1,31 +1,34 @@
 'use client';
 
-// Pantalla 4: revisar el pedido y enviarlo por WhatsApp.
+// Pantalla 4: revisar el pedido, decir a dónde va y enviarlo. Queda registrado en Tabi (el
+// restaurante lo acepta y pasa a cocina) y se abre WhatsApp para hablar con el restaurante.
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useState, type FormEvent } from 'react';
 import { carritoDe, total, unidades, useCarrito, type Carrito, type LineaCarrito } from '@/lib/carrito';
-import { precio, soloTelefono } from '@/lib/formato';
+import { enlaceWhatsapp, precio } from '@/lib/formato';
 import { useFuente, useSlug } from '@/lib/restaurante-actual';
 import type { Restaurante } from '@/lib/tipos';
 import { Cabecera, useRestaurante } from '@/componentes/carta/piezas';
+import { aviso } from '@/componentes/ui/aviso';
 import { Foto, fotoProducto } from '@/componentes/ui/foto';
 import { IconoCarrito, IconoWhatsapp } from '@tabi/ui/iconos';
 
-type DatosPedido = { cliente: string; nota: string };
+type DatosPedido = { cliente: string; telefono: string; direccion: string; nota: string };
 
-function mensajeWhatsApp(restaurante: Restaurante, lineas: LineaCarrito[], datos: DatosPedido) {
+function mensajeWhatsApp(restaurante: Restaurante, lineas: LineaCarrito[], datos: DatosPedido, registrado: { codigo: string; total: number }) {
   const detalle = lineas
     .map((l) => `• ${l.cantidad} x ${l.nombre} — ${precio(l.precio * l.cantidad)}`)
     .join('\n');
   const partes = [
-    `*Pedido para ${restaurante.nombre}*`,
-    'Domicilio',
+    `*Pedido ${registrado.codigo} para ${restaurante.nombre}*`,
     `Cliente: ${datos.cliente}`,
+    `Teléfono: ${datos.telefono}`,
+    `Dirección: ${datos.direccion}`,
     '',
     detalle,
     '',
-    `*Total: ${precio(total(lineas))}*`
+    `*Total: ${precio(registrado.total)}*`
   ];
   if (datos.nota) partes.push(`Nota: ${datos.nota}`);
   return partes.join('\n');
@@ -62,16 +65,21 @@ export default function Canasta() {
     if (!restaurante) return;
     const datos = Object.fromEntries(new FormData(evento.currentTarget)) as DatosPedido;
 
-    // Se registra el pedido antes de saltar a WhatsApp para que aparezca en el panel.
+    // Se registra el pedido antes de saltar a WhatsApp para que le aparezca al equipo.
     setEnviando(true);
-    await fuente.crearPedido({
-      cliente: datos.cliente,
-      nota: datos.nota || '',
-      lineas: lineas.map(({ productoId, nombre, seccionId, precio, cantidad }) => ({ productoId, nombre, seccionId, precio, cantidad })),
-      total: total(lineas)
-    });
+    let registrado: { codigo: string; total: number };
+    try {
+      registrado = await fuente.crearPedido({
+        ...datos,
+        lineas: lineas.map(({ productoId, nombre, seccionId, precio, cantidad }) => ({ productoId, nombre, seccionId, precio, cantidad }))
+      });
+    } catch (e) {
+      aviso((e as Error).message);
+      setEnviando(false);
+      return;
+    }
 
-    const url = `https://wa.me/${soloTelefono(restaurante.whatsapp)}?text=${encodeURIComponent(mensajeWhatsApp(restaurante, lineas, datos))}`;
+    const url = `${enlaceWhatsapp(restaurante.whatsapp)}?text=${encodeURIComponent(mensajeWhatsApp(restaurante, lineas, datos, registrado))}`;
     carrito.vaciar();
     window.open(url, '_blank', 'noopener');
     router.push(`/${slug}`);
@@ -101,10 +109,15 @@ export default function Canasta() {
             </div>
 
             <form className="formulario-pedido" onSubmit={enviar}>
-              <label className="campo"><span>Tu nombre</span><input name="cliente" required placeholder="Ana" /></label>
-              <label className="campo"><span>Nota para la cocina</span><textarea name="nota" placeholder="Sin cebolla, por favor" /></label>
+              <label className="campo"><span>Tu nombre</span><input name="cliente" required maxLength={80} autoComplete="name" placeholder="Ana" /></label>
+              <label className="campo"><span>Teléfono</span>
+                <input name="telefono" type="tel" required minLength={7} maxLength={20} pattern="[0-9+ \(\)\-]{7,20}"
+                  title="Solo números, por ejemplo 300 123 4567" autoComplete="tel" placeholder="300 123 4567" /></label>
+              <label className="campo"><span>Dirección de entrega</span>
+                <input name="direccion" required minLength={3} maxLength={200} autoComplete="street-address" placeholder="Calle 10 # 5-20, apto 301" /></label>
+              <label className="campo"><span>Nota</span><textarea name="nota" maxLength={500} placeholder="Sin cebolla, por favor" /></label>
               <button className="boton boton--marca boton--bloque" type="submit" disabled={enviando || !restaurante}>
-                <IconoWhatsapp /><span>Enviar pedido por WhatsApp</span>
+                <IconoWhatsapp /><span>{enviando ? 'Enviando…' : 'Enviar pedido por WhatsApp'}</span>
               </button>
               <button className="boton boton--contorno boton--bloque" type="button" onClick={() => carrito.vaciar()}>
                 Vaciar pedido
