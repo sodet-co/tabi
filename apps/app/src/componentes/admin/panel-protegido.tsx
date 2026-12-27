@@ -16,7 +16,6 @@ import type { Restaurante } from '@/lib/tipos';
 import { useDatos } from '@/lib/usar-datos';
 import { LogoTabi } from '@tabi/ui/logo';
 import { Aviso } from '@/componentes/ui/aviso';
-import { enAppGrabador } from '@/lib/ntag424/nfc-nativo';
 
 // El panel tiene tres partes; cada una agrupa sus pantallas en pestañas. (Los pedidos se
 // manejan en la app del equipo.) Rutas relativas al restaurante: '' es /admin/[slug].
@@ -50,11 +49,7 @@ function Nav({ slug, restaurantes }: { slug: string; restaurantes: Restaurante[]
   const router = useRouter();
   const ruta = usePathname();
   const base = `/admin/${slug}`;
-  // El grabador solo aparece dentro de la app Android Grabador NFC. El panel se pinta solo en
-  // el navegador (PanelProtegido espera la sesión), así que se puede preguntar al montar.
-  const [enApp] = useState(enAppGrabador);
-  const partes = enApp ? [...PARTES, { texto: 'Grabador NFC', pantallas: [{ destino: '/grabador-nfc', texto: 'Grabador NFC' }] }] : PARTES;
-  const parteActual = partes.find((p) => p.pantallas.some((x) => ruta === `${base}${x.destino}`));
+  const parteActual = PARTES.find((p) => p.pantallas.some((x) => ruta === `${base}${x.destino}`));
 
   // Cambia de restaurante sin salir de la sección en la que está (menú, reportes…).
   function cambiar(nuevo: string) {
@@ -73,7 +68,7 @@ function Nav({ slug, restaurantes }: { slug: string; restaurantes: Restaurante[]
             {restaurantes.map((r) => <option key={r.slug} value={r.slug}>{r.nombre}</option>)}
           </select>
         )}
-        {partes.map((parte) => {
+        {PARTES.map((parte) => {
           const activa = parte === parteActual;
           return (
             <Link key={parte.texto} className={`nav__enlace ${activa ? 'activo' : ''}`} href={`${base}${parte.pantallas[0].destino}`}
